@@ -22,5 +22,5 @@ Branch from `main`, open a PR, squash-merge. The PR title must follow [Conventio
 > **New repo checklist**
 > - [ ] Rewrite this README.
 > - [ ] Add your ecosystem (npm, pip, docker…) to `.github/dependabot.yml`.
-> - [ ] Run the two merge-settings commands in the [org README](https://github.com/Turing-Council/.github#starting-a-new-repo).
+> - [ ] Branch protection and merge settings are applied by the nightly [repo baseline](https://github.com/Turing-Council/.github#what-applies-automatically-to-every-repo) job (or run it now from the Actions tab of `.github`).
 > - [ ] Optional: add a CI workflow, and add it as a required check in a repo ruleset.
