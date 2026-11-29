@@ -24,3 +24,4 @@ Branch from `main`, open a PR, squash-merge. The PR title must follow [Conventio
 > - [ ] Add your ecosystem (npm, pip, docker…) to `.github/dependabot.yml`.
 > - [ ] Branch protection and merge settings are applied by the nightly [repo baseline](https://github.com/Turing-Council/.github#what-applies-automatically-to-every-repo) job (or run it now from the Actions tab of `.github`).
 > - [ ] Optional: add a CI workflow, and add it as a required check in a repo ruleset.
+> - [ ] Optional: want error tracking? Follow the [Sentry setup guide](https://github.com/Turing-Council/dtu-compass/tree/main/docs/templates/sentry).
