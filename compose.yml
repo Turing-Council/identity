@@ -3,8 +3,9 @@
 #
 # The app MUST run with Dokploy's "Isolated Deployment" on. Dokploy then attaches every service to a
 # network named after the app (EDGE_NETWORK) and connects Traefik to it. Nothing here joins the
-# shared dokploy-network, so other apps on the node can't reach Keycloak, its management port or its
-# database. Without isolation Traefik has no route to us: it fails closed.
+# shared dokploy-network, so other apps on the node can't reach Keycloak or its management port.
+# Without isolation Traefik has no route to us: it fails closed. The database joins `internal`
+# only, and keycloak reaches it by an alias defined there; docs/runbook.md checks where it ended up.
 #
 # Routing: Cloudflare (TLS) -> Tunnel -> Traefik (entrypoint `web`, plain HTTP) -> keycloak:8080,
 # only for the paths in the rule below. Do NOT add domains in Dokploy's Domains tab (they would add
@@ -26,12 +27,13 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_URL: jdbc:postgresql://keycloak-db-internal:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set KC_DB_PASSWORD}
       # Service-account client OpenTofu authenticates with; only read when the master realm is first created.
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: ${KC_BOOTSTRAP_ADMIN_CLIENT_ID:?set KC_BOOTSTRAP_ADMIN_CLIENT_ID}
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${KC_BOOTSTRAP_ADMIN_CLIENT_SECRET:?set KC_BOOTSTRAP_ADMIN_CLIENT_SECRET}
+    networks: [internal, default]
     depends_on:
       keycloak-db:
         condition: service_healthy
@@ -41,7 +43,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 120s
+      start_period: 300s # first start builds the server; slow on a busy host. Healthy as soon as a check passes
     labels:
       - traefik.enable=true
       - traefik.docker.network=${EDGE_NETWORK:?set EDGE_NETWORK to the Dokploy app name (appName)}
@@ -52,7 +54,7 @@ services:
   # Never "deploy with fresh volumes" or delete the app with volumes: a new database means new user
   # ids (`sub`) for every app. Off-node backup: Dokploy backup to R2 (docs/runbook.md).
   keycloak-db:
-    image: postgres:18
+    image: postgres:18.7
     restart: unless-stopped
     mem_limit: 512m
     stop_grace_period: 1m # Docker's 10 s default can SIGKILL Postgres mid-checkpoint
@@ -62,12 +64,18 @@ services:
       POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?set KC_DB_PASSWORD}
     volumes:
       - keycloak-db:/var/lib/postgresql
-    # No ports: reachable from this stack only.
+    networks:
+      internal:
+        aliases: [keycloak-db-internal] # resolvable on `internal` only
+    # No ports: reachable from keycloak only.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+networks:
+  internal:
 
 volumes:
   keycloak-db:

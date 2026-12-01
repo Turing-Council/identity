@@ -6,7 +6,7 @@ and how to run it ([ADR-001](docs/decisions/001-keycloak-deployment.md)).
 
 | Path | What |
 |---|---|
-| [`compose.yml`](compose.yml) | Keycloak 26.8.2 + Postgres 18, as the Dokploy compose app `keycloak` (project `identity`) |
+| [`compose.yml`](compose.yml) | Keycloak 26.8.2 + Postgres 18.7, as the Dokploy compose app `keycloak` (project `identity`) |
 | [`compose.ci.yml`](compose.ci.yml) | Override for CI and local runs: publishes the ports on loopback |
 | [`scripts/bootstrap-secrets.sh`](scripts/bootstrap-secrets.sh) | One-time secret generation (human step S3) |
 | [`docs/runbook.md`](docs/runbook.md) | First deploy, Cloudflare Access, upgrade, rollback, restore and drill |
