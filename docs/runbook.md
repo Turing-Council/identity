@@ -7,9 +7,21 @@ Infra Change Log (Planned → Done).
 
 ## S3: generate the secrets (once, before S4)
 
-On your own machine, logged in with `gh` as an admin of `Turing-Council/identity`, with these at
-hand: the Brevo SMTP key and login, the sender address for Keycloak mail, and an R2 access key
-pair scoped to the OpenTofu state bucket, plus that bucket's name and endpoint.
+Gather these first (keep them in the vault):
+
+- **Brevo** (account and sender domain from S2): Brevo → **SMTP & API** → **SMTP** tab → the
+  **SMTP login** (`BREVO_SMTP_USER`) and **Generate a new SMTP key** (`BREVO_SMTP_KEY`). The sender
+  address (`SMTP_FROM`) is a verified sender on the council domain, for example
+  `no-reply@turingcouncil.com`.
+- **R2 bucket for the OpenTofu state** (once): Cloudflare → **R2 Object Storage** → **Create
+  bucket** → name `identity-tofu-state`, location **Jurisdiction: EU**, no public access → Create.
+  Then R2 → **Manage API tokens** → **Create API token** → permission **Object Read & Write**,
+  applied to that bucket only → Create, and copy the Access Key ID (`R2_ACCESS_KEY_ID`), the Secret
+  Access Key (`R2_SECRET_ACCESS_KEY`, shown once) and the EU endpoint
+  `https://<account-id>.eu.r2.cloudflarestorage.com` (`R2_ENDPOINT`). The state holds client
+  secrets: never reuse the backup bucket or its key.
+
+Then, on your own machine, logged in with `gh` as an admin of `Turing-Council/identity`:
 
 ```
 git clone https://github.com/Turing-Council/identity && cd identity
@@ -18,8 +30,10 @@ scripts/bootstrap-secrets.sh
 
 It asks for those values, then prints the Dokploy env block, the Compass client secret and the
 OpenTofu state passphrase once, and waits until you have copied them into the Turing Council
-vault (losing the passphrase makes the encrypted state unreadable). Then it creates the GitHub
-environment `identity-prod` if missing and stores there:
+vault (losing the passphrase makes the encrypted state unreadable). Then it creates or updates
+the GitHub environment `identity-prod` so that only the `main` branch can use it, checks that the
+only deployment branch rule is `main` (and stops before writing anything if not), and stores
+there:
 
 - secrets `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `BREVO_SMTP_KEY`,
   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `TOFU_STATE_PASSPHRASE`;
@@ -28,8 +42,9 @@ environment `identity-prod` if missing and stores there:
 
 Once that last one exists it refuses to run again (the bootstrap client is read only on
 Keycloak's first start); if it fails before, run it again and
-replace the vault entries. Then, in GitHub → the repo → Settings → Environments → `identity-prod` →
-Deployment branches and tags → **Selected branches and tags** → add `main` only.
+replace the vault entries. Check afterwards: GitHub → the repo → Settings → Environments →
+`identity-prod` → Deployment branches and tags shows **Selected branches and tags** with `main`
+only.
 
 ## S4: deploy and protect (one sitting)
 
@@ -207,8 +222,13 @@ Log every rotation in the Change Log and update the vault.
   Environment and **Deploy**.
 - **`COMPASS_WEB_CLIENT_SECRET`**: `gh secret set` the new value in `identity-prod`, re-run the
   apply (merge or re-run the workflow), and update the dtu-compass env at the same time.
-- **`BREVO_SMTP_KEY`**: new key in Brevo, `gh secret set` it, re-run the apply, then revoke the
-  old key.
+- **`BREVO_SMTP_KEY`**: OpenTofu sends the SMTP password write-only (`password_wo`), and only
+  when `smtp_password_version` changes, so a new secret alone changes nothing. Generate a new key
+  in Brevo; `gh secret set BREVO_SMTP_KEY --repo Turing-Council/identity --env identity-prod`
+  (it prompts); bump `smtp_password_version` in a PR and merge it (the merge applies); send a test
+  mail from the realm (Realm settings → Email → Test connection) or trigger a password reset; only
+  then revoke the old key in Brevo. `BREVO_SMTP_USER` and `SMTP_FROM` are environment variables:
+  change them in Settings → Environments → `identity-prod` and re-run the apply.
 - **Access service token** `github-actions-identity`: before it expires, create a new one, add it
   to `id-admin`'s Service Auth policy, update `CF_ACCESS_CLIENT_ID/SECRET`, then delete the old
   token.

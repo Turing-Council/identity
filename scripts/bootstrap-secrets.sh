@@ -49,7 +49,19 @@ printf '\n%s\n\n%s\n' "3. The OpenTofu state passphrase (without it the encrypte
 printf '\n%s\n' "4. Store all of the above in the Turing Council vault now. This is the only time it is shown."
 read -rp "Press Enter once it is in the vault to store the CI secrets and variables in GitHub (Ctrl-C to stop): " _
 
-gh api -X PUT "repos/$repo/environments/$env" --silent # creates the environment if missing
+# Lock the environment to `main` before any secret goes in: otherwise a workflow on any branch
+# (an agent's workflow_dispatch included) could read them.
+gh api -X PUT "repos/$repo/environments/$env" --silent \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true' # creates the environment if missing
+rules() { gh api "repos/$repo/environments/$env/deployment-branch-policies" --jq '[.branch_policies[] | "\(.type):\(.name)"] | join(",")'; }
+[[ -n $(rules) ]] || gh api -X POST "repos/$repo/environments/$env/deployment-branch-policies" -f name=main -f type=branch --silent
+custom=$(gh api "repos/$repo/environments/$env" --jq '.deployment_branch_policy.custom_branch_policies')
+current=$(rules)
+if [[ $custom != true || $current != "branch:main" ]]; then
+  echo "$env must be limited to branch main (custom policy: $custom, rules: ${current:-none}); fix it in Settings -> Environments and run again." >&2
+  exit 1
+fi
 
 # Through stdin, so no value shows up in the process list.
 set_secret() { printf '%s' "$2" | gh secret set "$1" --repo "$repo" --env "$env"; }
