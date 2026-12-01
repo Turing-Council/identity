@@ -37,7 +37,7 @@ there:
 
 - secrets `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `BREVO_SMTP_KEY`,
   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `TOFU_STATE_PASSPHRASE`;
-- variables `BREVO_SMTP_USER`, `SMTP_FROM`;
+- variables `BREVO_SMTP_USER`, `SMTP_FROM`, `COMPASS_WEB_CLIENT_SECRET_VERSION` (`1`; bump it when you rotate `COMPASS_WEB_CLIENT_SECRET`);
 - last, the secret `KEYCLOAK_CLIENT_SECRET`.
 
 Once that last one exists it refuses to run again (the bootstrap client is read only on

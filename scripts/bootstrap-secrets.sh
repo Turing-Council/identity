@@ -75,6 +75,7 @@ set_secret R2_ENDPOINT "$r2_endpoint"
 set_secret TOFU_STATE_PASSPHRASE "$state_passphrase"
 gh variable set BREVO_SMTP_USER --body "$brevo_user" --repo "$repo" --env "$env"
 gh variable set SMTP_FROM --body "$smtp_from" --repo "$repo" --env "$env"
+gh variable set COMPASS_WEB_CLIENT_SECRET_VERSION --body 1 --repo "$repo" --env "$env" # bump to push a rotated secret (tofu client_secret_wo)
 set_secret KEYCLOAK_CLIENT_SECRET "$client_secret" # last: it arms the guard above
 # KC_DB_PASSWORD stays out of GitHub: only Dokploy needs it.
 
