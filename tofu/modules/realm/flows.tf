@@ -1,4 +1,5 @@
-# Browser flow = Keycloak's default (cookie, else password + OTP if configured), except that
+# Browser flow = Keycloak's default (cookie, else kc_idp_hint redirect, else password + OTP if
+# configured), except that
 # holders of realm role `admin` always need OTP and are made to set it up on first sign-in.
 resource "keycloak_authentication_flow" "browser" {
   realm_id = keycloak_realm.this.id
@@ -11,6 +12,15 @@ resource "keycloak_authentication_execution" "cookie" {
   authenticator     = "auth-cookie"
   requirement       = "ALTERNATIVE"
   priority          = 10
+}
+
+# Keeps kc_idp_hint working for the future DTU Entra ID / WAYF brokering.
+resource "keycloak_authentication_execution" "idp_redirector" {
+  realm_id          = keycloak_realm.this.id
+  parent_flow_alias = keycloak_authentication_flow.browser.alias
+  authenticator     = "identity-provider-redirector"
+  requirement       = "ALTERNATIVE"
+  priority          = 15
 }
 
 resource "keycloak_authentication_subflow" "forms" {
@@ -83,16 +93,34 @@ resource "keycloak_authentication_execution" "otp_form" {
   priority          = 30
 }
 
+# No password grants in the council realms: admin-cli allows them by default, and they would
+# skip the admin OTP above. (A flow, not an admin-cli setting: the provider's import = true
+# only applies settings on the second apply.)
+resource "keycloak_authentication_flow" "no_direct_grant" {
+  realm_id = keycloak_realm.this.id
+  alias    = "no-direct-grant"
+}
+
+resource "keycloak_authentication_execution" "deny" {
+  realm_id          = keycloak_realm.this.id
+  parent_flow_alias = keycloak_authentication_flow.no_direct_grant.alias
+  authenticator     = "deny-access-authenticator"
+  requirement       = "REQUIRED"
+}
+
 resource "keycloak_authentication_bindings" "this" {
-  realm_id     = keycloak_realm.this.id
-  browser_flow = keycloak_authentication_flow.browser.alias
+  realm_id          = keycloak_realm.this.id
+  browser_flow      = keycloak_authentication_flow.browser.alias
+  direct_grant_flow = keycloak_authentication_flow.no_direct_grant.alias
 
   # Bind only once the flow is complete.
   depends_on = [
     keycloak_authentication_execution.cookie,
+    keycloak_authentication_execution.idp_redirector,
     keycloak_authentication_execution.password,
     keycloak_authentication_execution_config.otp_role,
     keycloak_authentication_execution.otp_configured,
     keycloak_authentication_execution.otp_form,
+    keycloak_authentication_execution.deny,
   ]
 }

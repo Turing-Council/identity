@@ -12,6 +12,9 @@ resource "keycloak_realm" "this" {
   verify_email             = true
   login_with_email_allowed = true
   reset_password_allowed   = true
+  # The email is the username, so nobody can take someone else's address as a username.
+  registration_email_as_username = true
+  password_policy                = "length(12) and maxLength(128) and notUsername and notEmail"
 
   # Decision 3.
   access_token_lifespan                = "5m"
@@ -70,10 +73,24 @@ resource "keycloak_role" "admin" {
   description = "Council admin; sign-in always requires OTP."
 }
 
+# Humans administer each council realm through this group (console /admin/<realm>/console/,
+# behind Cloudflare Access and OTP). No humans live in master: the bootstrap service account
+# is the break-glass there.
+data "keycloak_openid_client" "realm_management" {
+  realm_id  = keycloak_realm.this.id
+  client_id = "realm-management"
+}
+
+data "keycloak_role" "realm_admin" {
+  realm_id  = keycloak_realm.this.id
+  client_id = data.keycloak_openid_client.realm_management.id
+  name      = "realm-admin"
+}
+
 resource "keycloak_group_roles" "admins" {
   realm_id = keycloak_realm.this.id
   group_id = keycloak_group.admins.id
-  role_ids = [keycloak_role.admin.id]
+  role_ids = [keycloak_role.admin.id, data.keycloak_role.realm_admin.id]
 }
 
 # Account-console self-deletion: the required action plus account/delete-account for every user.

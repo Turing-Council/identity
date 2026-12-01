@@ -55,3 +55,10 @@ tofu init -backend-config="bucket=$R2_BUCKET" -backend-config="key=identity/tofu
 ```
 
 Access headers were checked against a stand-in proxy that returns 403 without them: the token request and every admin call carried them (provider 5.11.0), so no `cloudflared` fallback is needed.
+
+## Admins
+
+No human users in `master`; the bootstrap service account is the break-glass there. People
+administer each council realm as members of group `admins` (realm role `admin` +
+`realm-management/realm-admin`) at `/admin/<realm>/console/`, behind Cloudflare Access, with OTP
+always required. Password grants are off in both realms (direct-grant flow `no-direct-grant`).
