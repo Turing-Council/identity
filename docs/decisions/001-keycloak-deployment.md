@@ -15,10 +15,11 @@ Cloudflare Access is human-only.
 
 ## Decision
 
-- **Runtime.** One replica of `quay.io/keycloak/keycloak:26.8.2` with its own `postgres:18`, as
+- **Runtime.** One replica of `quay.io/keycloak/keycloak:26.8.2` with its own `postgres:18.7`, as
   the Dokploy compose app `keycloak` in project `identity` → `production`, built from
-  [`compose.yml`](../../compose.yml) on `main`. Isolated Deployment on; the stack joins no shared
-  network. Memory limit 2 GB, default heap (70%). Health and metrics on management port 9000,
+  [`compose.yml`](../../compose.yml) on `main`, Autodeploy off. Isolated Deployment on; the
+  stack joins no shared network, and Postgres sits on a separate `internal` network that Keycloak
+  reaches by an alias defined only there. Memory limit 2 GB, default heap (70%). Health and metrics on management port 9000,
   never routed.
 - **Experimental features pinned.** `start --features=cimd,resource-indicators` lives in the
   compose file next to the pinned image tag, so a feature change and an upgrade are both reviewed
@@ -43,7 +44,10 @@ Cloudflare Access is human-only.
 - **Two replicas.** No availability gain on one VM, twice the memory, and a cache cluster to run.
 - **Joining `dokploy-network` for Traefik.** The usual Dokploy setup, but every app on the node
   could then reach Keycloak's management port and its database. Isolated Deployment gives Traefik
-  a route to this stack only (same as DTU Compass).
+  a route to this stack only, and the separate `internal` network keeps Postgres off the network
+  Traefik is on, the same pattern as DTU Compass's `internal` network. Whether Dokploy still adds
+  the database to the isolated network is checked after the first deploy (runbook, "Verify
+  network isolation").
 - **A realm per app.** Separate users per app defeats one council login; app separation is done
   with clients and scopes.
 - **Config in each app repo (study ADR-003).** Council-wide settings would be owned by one app's
@@ -61,6 +65,14 @@ Cloudflare Access is human-only.
   reachable only through Access.
 - Nightly Postgres backup to R2 and a quarterly restore drill: losing the database means new user
   ids (`sub`) in every app.
+- The backups hold the realms' private signing keys, OTP secrets, client secrets and password
+  hashes. Whoever holds the R2 bucket key can mint tokens every app accepts, so that key is
+  treated like the signing keys: vault only, bucket-scoped, rotated with the Access token. A
+  downloaded dump is deleted after the drill.
+- **Open item, client IP.** Keycloak takes the client IP from `X-Forwarded-For`. Dokploy's Traefik
+  probably replaces it with the tunnel's address, and trusting it blindly would let clients spoof
+  it (Keycloak takes the leftmost entry). It only affects events and audit: brute-force lockouts
+  count per user, not per IP. Options are in the runbook ("Client IP"); deciding is its own PR.
 - Zone-wide Browser Integrity Check may challenge non-browser clients on the token endpoint; the
   MCP spike checks it.
 

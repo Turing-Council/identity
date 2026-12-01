@@ -15,14 +15,31 @@ git clone https://github.com/Turing-Council/identity && cd identity
 scripts/bootstrap-secrets.sh
 ```
 
-It creates the GitHub environment `identity-prod` if missing, stores `KEYCLOAK_CLIENT_ID`,
-`KEYCLOAK_CLIENT_SECRET`, `COMPASS_WEB_CLIENT_SECRET` and `BREVO_SMTP_KEY` there, and prints the
-Dokploy env block and the Compass client secret once. Copy them into the Turing Council vault
-straight away. It refuses to run a second time (the bootstrap client is read only on Keycloak's
-first start). Then, in GitHub → the repo → Settings → Environments → `identity-prod` →
+It prints the Dokploy env block and the Compass client secret once and waits until you have
+copied them into the Turing Council vault. Then it creates the GitHub environment `identity-prod`
+if missing and stores `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `BREVO_SMTP_KEY` and,
+last, `KEYCLOAK_CLIENT_SECRET` there. Once that last one exists it refuses to run again (the
+bootstrap client is read only on Keycloak's first start); if it fails before, run it again and
+replace the vault entries. Then, in GitHub → the repo → Settings → Environments → `identity-prod` →
 Deployment branches and tags → **Selected branches and tags** → add `main` only.
 
 ## S4: deploy and protect (one sitting)
+
+### Cloudflare Access (before the first Deploy)
+
+The Access app `id-admin` already exists (created 2026-12-01): self-hosted on
+`id.turingcouncil.com`, paths `admin`, `admin/*`, `realms/master`, `realms/master/*` and the
+master realm's root metadata paths (`.well-known/…/realms/master`), policy **Allow** group
+`admins`. Check it is still there before the first Deploy: without it the admin console and the
+master realm are public. S4 only adds CI's service token:
+
+1. Cloudflare → **Zero Trust** → **Access** → **Service credentials** → **Create Service Token**
+   `github-actions-identity` (duration: 1 year; note the expiry in the vault). Copy the Client ID
+   and Client Secret (shown once) into GitHub → the repo → Settings → Environments →
+   `identity-prod` as secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, and into the
+   vault.
+2. **Access** → **Applications** → `id-admin` → **Policies** → **Add a policy** → action
+   **Service Auth** → include service token `github-actions-identity` → Save.
 
 ### Dokploy
 
@@ -31,46 +48,68 @@ Deployment branches and tags → **Selected branches and tags** → add `main` o
    `keycloak`, type **Docker Compose** → Create.
 3. The `keycloak` app → **General** → Provider **Git**: repository
    `https://github.com/Turing-Council/identity.git` (use the **GitHub** provider instead if the
-   repo is private), branch `main`, compose path `./compose.yml` → **Save**.
+   repo is private), branch `main`, compose path `./compose.yml` → **Autodeploy off** → **Save**.
+   Deploys are always a human click (upgrade order below).
 4. **Advanced** → **Isolated Deployment** on → Save. Note the app name Dokploy shows (`appName`).
 5. **Environment** → paste the block from S3, with `EDGE_NETWORK=<appName>` → **Save**.
 6. **Domains**: add nothing (the compose labels route).
-7. **Deploy**. Watch **Logs**: `keycloak` must become healthy (about a minute; Keycloak builds
+7. **Deploy**. Watch **Logs**: `keycloak` must become healthy (one to a few minutes; Keycloak builds
    itself on first start).
-8. **Backups** → **Create backup**: destination the R2 destination (`turing-backups-prod`), service
+8. Run "Verify network isolation" below.
+9. **Backups** → **Create backup**: destination the council R2 destination (`turing-backups-prod`;
+   if it doesn't exist, set it up as in
+   [DTU Compass's guide](https://github.com/Turing-Council/dtu-compass/blob/main/infra/dokploy/README.md#set-up-admin-dokploy-ui-once)), service
    `keycloak-db`, type **PostgreSQL**, database `keycloak`, user `keycloak`, schedule `0 3 * * *`
    (03:00 server time), keep latest **30**, enabled → Create. Press **Run manually** and check
    that a file appears in R2.
-
-### Cloudflare Access
-
-1. Cloudflare → **Zero Trust** → **Access** → **Service credentials** → **Create Service Token**
-   `github-actions-identity` (duration: 1 year; note the expiry in the vault). Copy the Client ID
-   and Client Secret (shown once) into GitHub → the repo → Settings → Environments →
-   `identity-prod` as secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, and into the
-   vault.
-2. **Access** → **Applications** → **Add an application** → **Self-hosted** → name `id-admin`,
-   public hostnames: `id.turingcouncil.com` with paths `admin`, `admin/*`, `realms/master`,
-   `realms/master/*`.
-3. Policies: **Allow** → include group `admins`; **Service Auth** → include service token
-   `github-actions-identity` → Save.
 
 ### Check (from any machine)
 
 ```
 curl -s https://id.turingcouncil.com/realms/master/.well-known/openid-configuration -o /dev/null -w '%{http_code}\n'  # 302 (Access)
+curl -s https://id.turingcouncil.com/.well-known/oauth-authorization-server/realms/master -o /dev/null -w '%{http_code}\n'  # 302 (Access)
 curl -s https://id.turingcouncil.com/admin/ -o /dev/null -w '%{http_code}\n'                                         # 302 (Access)
 curl -s https://id.turingcouncil.com/health/ready -o /dev/null -w '%{http_code}\n'                                   # 404 (not routed)
 curl -s https://id.turingcouncil.com/metrics -o /dev/null -w '%{http_code}\n'                                        # 404 (not routed)
 ```
 
 With the service token (`-H "CF-Access-Client-Id: …" -H "CF-Access-Client-Secret: …"`) the first
-one returns 200 with `"issuer":"https://id.turingcouncil.com/realms/master"`. Once a realm with
-events on exists (issue 2b), sign in to its account console and check that the event (Realm →
-Events) shows your IP, not the tunnel's: if it doesn't, Traefik isn't passing `X-Forwarded-For` through and failed-login lockouts
-would hit everyone at once.
+one returns 200 with `"issuer":"https://id.turingcouncil.com/realms/master"`.
 
 No human admin user exists yet: admin accounts in `master` come from OpenTofu.
+
+### Verify network isolation
+
+In Dokploy → Web Server → **Terminal**, after the first deploy and after any network change.
+Dokploy runs `docker compose -p <appName>`:
+
+```
+docker network inspect <appName> -f '{{range .Containers}}{{.Name}} {{end}}'            # dokploy-traefik, <appName>-keycloak-1
+docker network inspect <appName>_internal -f '{{range .Containers}}{{.Name}} {{end}}'   # only <appName>-keycloak-1, <appName>-keycloak-db-1
+docker network inspect dokploy-network -f '{{range .Containers}}{{.Name}} {{end}}' | tr ' ' '\n' | grep keycloak  # must print nothing
+```
+
+If `<appName>-keycloak-db-1` also shows up on `<appName>`, Dokploy added it there: Traefik can
+then reach Postgres (no other app can). Note it in the Change Log; keycloak still connects
+through `keycloak-db-internal`, which exists on `internal` only.
+
+### Client IP (open item)
+
+Keycloak's events record the client IP from `X-Forwarded-For` (`KC_PROXY_HEADERS=xforwarded`).
+The IP matters for events and audit only: brute-force lockouts count failures per user, not per
+IP. Two problems are expected, not yet checked on the node:
+
+- Dokploy's Traefik probably doesn't trust the tunnel and replaces `X-Forwarded-For`, so events
+  show the tunnel's address. Check on the first event once issue 2b turns events on.
+- Simply trusting the header would make the IP spoofable: a client can send its own
+  `X-Forwarded-For`, Cloudflare appends to it, and Keycloak takes the leftmost entry.
+
+Options, to decide in their own PR: Traefik's `forwardedHeaders.trustedIPs` on the `web`
+entrypoint limited to cloudflared's address (node-wide, human change); `KC_PROXY_TRUSTED_ADDRESSES`
+pinned to the isolated network's subnet, pre-created like DTU Compass's `EDGE_SUBNET`; and a way
+to make the leftmost entry trustworthy, such as a Cloudflare rule that overwrites
+`X-Forwarded-For` with the client IP on `id.` (check Cloudflare allows it) or a Traefik
+middleware that copies `CF-Connecting-IP` into it.
 
 ### Browser Integrity Check
 
@@ -82,14 +121,15 @@ Check **Off** → Deploy.
 
 ## Upgrade
 
-Dependabot opens a PR when a new Keycloak or Postgres minor tag appears; CI boots it. Then:
+Dependabot opens a PR for each new Keycloak tag and each new Postgres `18.x` minor; CI boots
+it. Autodeploy is off, so merging deploys nothing. In this order:
 
 1. Read the Keycloak release notes and upgrading guide for every version in between, especially
    anything about `cimd`, `resource-indicators` or the hostname/proxy options.
-2. Merge the PR.
-3. Dokploy → `keycloak` → **Backups** → **Run manually**, and wait for the file in R2. This is
+2. Dokploy → `keycloak` → **Backups** → **Run manually**, and wait for the file in R2. This is
    the rollback point: Keycloak migrates its schema on start and an older Keycloak can't run on
    it.
+3. Merge the PR.
 4. **Deploy**. Watch the logs until `keycloak` is healthy, run the checks above, then sign in to
    the `turing-council-test` account console once.
 
@@ -99,8 +139,10 @@ as their own change.
 ## Rollback
 
 - **Compose change** (not an image): revert the PR, then **Deploy**.
-- **Keycloak upgrade:** revert the image PR, then restore the pre-upgrade backup (below) **before**
-  the old version starts: stop the app, restore, **Deploy**.
+- **Keycloak upgrade:** merge a revert of the image PR, but don't Deploy yet. Then, so the old
+  version never starts on the migrated schema: stop only the `keycloak` container (the database
+  must stay up for Dokploy's restore), restore the pre-upgrade backup, then **Deploy** (Restore,
+  steps 2–4).
 - **Realm change:** revert the PR; the merge applies the revert.
 - **Keycloak unusable:** apps fall back to their pre-Keycloak sign-in (Compass: unset
   `OIDC_ISSUER`, PATs keep working).
@@ -110,11 +152,13 @@ as their own change.
 Restoring over production needs the owner's OK and a Change Log row. Keycloak caches realms in
 memory, so restore with it stopped:
 
-1. Dokploy → Web Server → **Terminal**: `docker stop <appName>-keycloak-1` (the database keeps
-   running).
-2. `keycloak` app → **Backups** → **Restore** → the R2 file, service `keycloak-db`, PostgreSQL,
+1. Dump the current database first: `keycloak` app → **Backups** → **Run manually**, and wait
+   for the file in R2.
+2. Dokploy → Web Server → **Terminal**: `docker stop <appName>-keycloak-1`. Only that container:
+   the database must keep running for Dokploy's restore.
+3. `keycloak` app → **Backups** → **Restore** → the R2 file, service `keycloak-db`, PostgreSQL,
    database `keycloak`, user `keycloak`.
-3. **Deploy**, then run the checks above.
+4. **Deploy**, then run the checks above.
 
 Never use **Advanced → deploy with fresh volumes**, and never delete the app with "delete
 volumes": both delete the database, and every app's users get new ids.
@@ -130,9 +174,33 @@ until docker exec kc-drill pg_isready -U keycloak -h localhost; do sleep 1; done
 gunzip -c <latest>.sql.gz | docker exec -i kc-drill pg_restore -U keycloak -d keycloak -O --clean --if-exists
 docker exec kc-drill psql -U keycloak -d keycloak -c "select r.name, count(u.id) as users from realm r left join user_entity u on u.realm_id = r.id group by r.name"
 docker rm -f kc-drill
+rm <latest>.sql.gz   # it holds signing keys, OTP secrets and password hashes
 ```
 
 Compare the user counts with the admin console (Realm → Users). Log it:
 
 | Date | Backup file | Restore time | Result |
 |---|---|---|---|
+
+## Rotating secrets
+
+Log every rotation in the Change Log and update the vault.
+
+- **Bootstrap client secret** (`KEYCLOAK_CLIENT_SECRET`): Keycloak ignores the
+  `KC_BOOTSTRAP_ADMIN_*` env after the first start, so rotate it in Keycloak: admin console
+  (`master` → Clients → the `tofu-…` client → **Credentials** → **Regenerate**), or
+  `POST /admin/realms/master/clients/<id>/client-secret` with the current secret's token. Then
+  update `KEYCLOAK_CLIENT_SECRET` in `identity-prod` and `KC_BOOTSTRAP_ADMIN_CLIENT_SECRET` in
+  Dokploy (unused, but keeps one truth).
+- **Database password** (`KC_DB_PASSWORD`): changing the env alone does **not** change the
+  password of the existing database, and Keycloak then can't connect. First, in the
+  `keycloak-db` container terminal: `psql -U keycloak -d keycloak -c '\password keycloak'`
+  (prompts, so the value stays off the command line); then set the same value in Dokploy's
+  Environment and **Deploy**.
+- **`COMPASS_WEB_CLIENT_SECRET`**: `gh secret set` the new value in `identity-prod`, re-run the
+  apply (merge or re-run the workflow), and update the dtu-compass env at the same time.
+- **`BREVO_SMTP_KEY`**: new key in Brevo, `gh secret set` it, re-run the apply, then revoke the
+  old key.
+- **Access service token** `github-actions-identity`: before it expires, create a new one, add it
+  to `id-admin`'s Service Auth policy, update `CF_ACCESS_CLIENT_ID/SECRET`, then delete the old
+  token.
