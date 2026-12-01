@@ -68,5 +68,7 @@ always required. Password grants are off in both realms (direct-grant flow `no-d
 Client policy `mcp-cimd` (both realms): Keycloak fetches a client ID metadata document only for
 `https://claude.ai/...` client_ids, so client_id URLs on other hosts, loopback, private IPs or
 port 9000 are refused before any fetch (SSRF). Redirects may go to `claude.ai`, `localhost`,
-`127.0.0.1` (Claude Code/Desktop). Consent and PKCE are required; `resource` must be one of the
-Compass MCP URLs. `scripts/test-mcp.sh` checks all of this against a local Keycloak (CI runs it).
+`127.0.0.1` (Claude Code/Desktop). Consent is required; `resource` must be the realm's own Compass MCP
+URL. A second policy, `pkce-public`, requires PKCE S256 from every public client (CIMD-created
+ones included). The `client-id-uri` condition matches hosts, not paths, so any https client_id on
+`claude.ai` is fetched; the fetched document must still pass the executor. `scripts/test-mcp.sh` checks all of this against a local Keycloak (CI runs it).

@@ -26,10 +26,6 @@ resource "keycloak_realm_client_policy_profile" "mcp" {
     configuration = { auto-configure = true }
   }
 
-  executor {
-    name          = "pkce-enforcer"
-    configuration = { auto-configure = true }
-  }
 }
 
 resource "keycloak_realm_client_policy_profile_policy" "mcp" {
@@ -41,9 +37,39 @@ resource "keycloak_realm_client_policy_profile_policy" "mcp" {
   condition {
     name = "client-id-uri"
     configuration = {
-      is-negative-logic                     = false
-      client-id-uri-scheme                  = jsonencode(["https"])
+      is-negative-logic    = false
+      client-id-uri-scheme = jsonencode(["https"])
+      # Host only: the condition cannot match a full URL such as Claude's metadata path.
       client-id-uri-allow-permitted-domains = jsonencode(["claude.ai"])
+    }
+  }
+}
+
+# PKCE S256 for every public client. Executors in mcp-cimd only run on the CIMD request, so
+# PKCE is enforced here, on later authorization requests of CIMD-created and other public clients.
+resource "keycloak_realm_client_policy_profile" "pkce" {
+  realm_id    = keycloak_realm.this.id
+  name        = "pkce-public"
+  description = "Public clients must use PKCE S256"
+
+  executor {
+    name = "pkce-enforcer"
+    # true: sets S256 on clients as CIMD registers them (false rejects that registration).
+    configuration = { auto-configure = true }
+  }
+}
+
+resource "keycloak_realm_client_policy_profile_policy" "pkce" {
+  realm_id    = keycloak_realm.this.id
+  name        = "pkce-public"
+  description = "Public clients must use PKCE S256"
+  profiles    = [keycloak_realm_client_policy_profile.pkce.name]
+
+  condition {
+    name = "client-access-type"
+    configuration = {
+      is-negative-logic = false
+      type              = jsonencode(["public"])
     }
   }
 }

@@ -86,6 +86,22 @@ form_action() { # the consent form's action is relative
   echo "$a"
 }
 
+# --- PKCE S256 required: no challenge, or method plain -> invalid_request ---
+no_pkce() { # client_id redirect_uri name
+  local out
+  for pkce in none plain; do
+    args=(-G "$R/protocol/openid-connect/auth" --data-urlencode "client_id=$1" --data-urlencode "redirect_uri=$2"
+      -d response_type=code -d scope=openid -d state=s1)
+    [ $pkce = plain ] && args+=(-d code_challenge=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqr -d code_challenge_method=plain)
+    out=$(curl -s -o "$work/page" -w '%{http_code} %{redirect_url}' "${args[@]}")
+    case "$out" in
+    *error=invalid_request*) pass "$3: PKCE $pkce -> invalid_request" ;;
+    *) fail "$3: PKCE $pkce accepted ($out)" ;;
+    esac
+  done
+}
+no_pkce "$CLAUDE_ID" "$CLAUDE_REDIRECT" "claude (registering)"
+
 # --- unknown resource at the authorization endpoint (an error page: the redirect is not trusted yet) ---
 out=$(authorize "$CLAUDE_ID" "$CLAUDE_REDIRECT" https://evil.example.com/mcp)
 if [ "${out%% *}" = 400 ] && grep -q 'requested resource is invalid' "$work/page"; then
@@ -131,6 +147,8 @@ else
     check "unknown resource on refresh -> invalid_target" "$err" invalid_target
   fi
 fi
+
+no_pkce "$CLAUDE_ID" "$CLAUDE_REDIRECT" "claude (registered)"
 
 created=$(admin "$KC_URL/admin/realms/$REALM/clients" -G --data-urlencode "clientId=$CLAUDE_ID" | jq -c '.[0] | {consentRequired, publicClient}')
 check "CIMD client is public with consent required" "$created" '{"consentRequired":true,"publicClient":true}'
