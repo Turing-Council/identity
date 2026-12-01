@@ -1,0 +1,60 @@
+name: tofu-pr
+
+on:
+  pull_request:
+    paths:
+      - "tofu/**"
+      - ".github/workflows/tofu-*.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tofu-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  KEYCLOAK_IMAGE: quay.io/keycloak/keycloak:26.8.2
+  TOFU_VERSION: 1.13.11
+
+defaults:
+  run:
+    working-directory: tofu
+
+jobs:
+  ephemeral:
+    name: Apply to an ephemeral Keycloak
+    runs-on: ubuntu-latest
+    env:
+      KEYCLOAK_CLIENT_ID: ci-bootstrap
+      KEYCLOAK_CLIENT_SECRET: ci-throwaway-secret
+      TF_VAR_keycloak_url: http://localhost:8080
+      TF_VAR_state_passphrase: ci-throwaway-passphrase
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - run: tofu fmt -check -recursive
+      # A step, not a service container: services cannot pass the start-dev command.
+      - name: Start Keycloak
+        run: |
+          docker run -d --name keycloak -p 8080:8080 -p 9000:9000 \
+            -e KC_BOOTSTRAP_ADMIN_CLIENT_ID="$KEYCLOAK_CLIENT_ID" \
+            -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET="$KEYCLOAK_CLIENT_SECRET" \
+            -e KC_HEALTH_ENABLED=true \
+            "$KEYCLOAK_IMAGE" start-dev --features=cimd,resource-indicators
+          timeout 180 sh -c 'until curl -sf http://localhost:9000/health/ready; do sleep 3; done'
+      - name: Init with local state
+        run: |
+          printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+          tofu init -input=false
+      - run: tofu validate
+      - run: tofu apply -auto-approve -input=false
+      - name: Re-plan shows no changes
+        run: tofu plan -detailed-exitcode -input=false
+      - name: Keycloak logs
+        if: failure()
+        run: docker logs keycloak | tail -200
+

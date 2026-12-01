@@ -1,0 +1,49 @@
+name: tofu-apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tofu/**"
+      - ".github/workflows/tofu-*.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Applies queue, never overlap, never get cancelled halfway.
+concurrency:
+  group: tofu-apply-prod
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: identity-prod
+    defaults:
+      run:
+        working-directory: tofu
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      KEYCLOAK_CLIENT_ID: ${{ secrets.KEYCLOAK_CLIENT_ID }}
+      KEYCLOAK_CLIENT_SECRET: ${{ secrets.KEYCLOAK_CLIENT_SECRET }}
+      TF_VAR_cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      TF_VAR_cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+      - name: Init
+        env:
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: >-
+          tofu init -input=false -lockfile=readonly
+          -backend-config="bucket=$R2_BUCKET"
+          -backend-config="key=identity/tofu.tfstate"
+          -backend-config="endpoints={s3=\"$R2_ENDPOINT\"}"
+      - run: tofu apply -auto-approve -input=false
