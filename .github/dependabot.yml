@@ -10,3 +10,14 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(ci)"
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    ignore:
+      # A Postgres major needs a dump and restore (docs/runbook.md), never a tag bump.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "chore(deps)"
