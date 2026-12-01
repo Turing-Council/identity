@@ -4,6 +4,8 @@ data "keycloak_realm" "master" {
 }
 
 locals {
+  mcp_resource_urls = [var.compass_mcp_url, var.compass_test_mcp_url]
+
   # study#30: DTU staff and students only.
   dtu_email_pattern = "(?i)^[^@\\s]+@(student\\.)?dtu\\.dk$"
 
@@ -23,6 +25,8 @@ module "prod" {
   email_pattern = local.dtu_email_pattern
   smtp          = local.smtp
   smtp_password = var.smtp_password
+
+  mcp_resource_urls = local.mcp_resource_urls
 }
 
 module "test" {
@@ -32,4 +36,6 @@ module "test" {
   email_pattern = local.dtu_email_pattern
   smtp          = local.smtp
   smtp_password = var.smtp_password
+
+  mcp_resource_urls = local.mcp_resource_urls
 }

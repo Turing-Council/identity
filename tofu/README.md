@@ -62,3 +62,11 @@ No human users in `master`; the bootstrap service account is the break-glass the
 administer each council realm as members of group `admins` (realm role `admin` +
 `realm-management/realm-admin`) at `/admin/<realm>/console/`, behind Cloudflare Access, with OTP
 always required. Password grants are off in both realms (direct-grant flow `no-direct-grant`).
+
+## MCP clients (CIMD)
+
+Client policy `mcp-cimd` (both realms): Keycloak fetches a client ID metadata document only for
+`https://claude.ai/...` client_ids, so client_id URLs on other hosts, loopback, private IPs or
+port 9000 are refused before any fetch (SSRF). Redirects may go to `claude.ai`, `localhost`,
+`127.0.0.1` (Claude Code/Desktop). Consent and PKCE are required; `resource` must be one of the
+Compass MCP URLs. `scripts/test-mcp.sh` checks all of this against a local Keycloak (CI runs it).

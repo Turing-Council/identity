@@ -66,6 +66,10 @@ jobs:
       - run: tofu apply -auto-approve -input=false
       - name: Re-plan shows no changes
         run: tofu plan -detailed-exitcode -input=false
+      - name: MCP authorization tests
+        env:
+          KC_URL: http://localhost:8080
+        run: scripts/test-mcp.sh
       - name: Keycloak logs
         if: failure()
         run: docker logs keycloak | tail -200
