@@ -37,3 +37,9 @@ variable "mcp_resource_urls" {
   description = "RFC 8707 resource values MCP clients may request tokens for."
   type        = list(string)
 }
+
+variable "optional_scopes" {
+  description = "App client scopes added to the realm's optional scopes (CIMD-registered clients get these)."
+  type        = list(string)
+  default     = []
+}

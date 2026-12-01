@@ -176,3 +176,14 @@ resource "keycloak_realm_user_profile" "this" {
     display_description = "Attributes, which refer to user metadata"
   }
 }
+
+# Realm-wide scope assignments: Keycloak's built-ins plus the apps' optional scopes, so clients
+# that CIMD registers (Claude) can ask for them. Only affects clients created afterwards.
+resource "keycloak_client_scope_assignments" "realm" {
+  realm_id       = keycloak_realm.this.id
+  default_scopes = ["role_list", "saml_organization", "AuthnContextClassRef", "profile", "email", "roles", "web-origins", "acr", "basic"]
+  optional_scopes = concat(
+    ["offline_access", "address", "phone", "microprofile-jwt", "organization"],
+    var.optional_scopes,
+  )
+}

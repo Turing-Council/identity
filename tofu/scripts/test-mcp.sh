@@ -169,6 +169,8 @@ signin chatgpt dtu-compass-chatgpt https://chatgpt.com/connector_platform_oauth_
 check "chatgpt: consent screen" "$consent" yes
 check "chatgpt: aud is the MCP resource" "$(jq -c .aud <<<"$claims")" "\"$RESOURCE\""
 check "chatgpt: compass.plans.write granted" "$(has_scope compass.plans.write)" true
+check "chatgpt: no roles in its token" "$(jq -c '[.realm_access, .resource_access, .groups]' <<<"$claims")" '[null,null,null]'
+no_pkce dtu-compass-chatgpt https://chatgpt.com/connector_platform_oauth_redirect chatgpt
 
 # --- web: confidential client, aud dtu-compass-api, groups limited to compass-admin ---
 gid=$(admin "$KC_URL/admin/realms/$REALM/groups" -G -d search=compass-admin | jq -r '.[] | select(.name=="compass-admin") | .id')

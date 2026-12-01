@@ -19,19 +19,6 @@ resource "keycloak_openid_client_scope" "plans" {
   include_in_token_scope = true
 }
 
-# MCP clients registered by CIMD (Claude) get the realm's optional scopes, so the Compass
-# scopes must be among them.
-# shortcut: this owns the realm-wide list; move it to the realm module when a second app needs realm scopes.
-resource "keycloak_client_scope_assignments" "realm" {
-  realm_id = var.realm_id
-  # Keycloak's built-in realm defaults, unchanged.
-  default_scopes = ["role_list", "saml_organization", "AuthnContextClassRef", "profile", "email", "roles", "web-origins", "acr", "basic"]
-  optional_scopes = concat(
-    ["offline_access", "address", "phone", "microprofile-jwt", "organization"],
-    local.plan_scopes,
-  )
-}
-
 # --- resource servers (no flows; audiences only) ---
 
 resource "keycloak_openid_client" "api" {
@@ -55,11 +42,13 @@ resource "keycloak_openid_client" "mcp" {
 # --- web app (server-side sessions, code + PKCE) ---
 
 resource "keycloak_openid_client" "web" {
-  realm_id                        = var.realm_id
-  client_id                       = "dtu-compass-web"
-  name                            = "DTU Compass"
-  access_type                     = "CONFIDENTIAL"
-  client_secret                   = var.web_client_secret
+  realm_id    = var.realm_id
+  client_id   = "dtu-compass-web"
+  name        = "DTU Compass"
+  access_type = "CONFIDENTIAL"
+  # Write-only when COMPASS_WEB_CLIENT_SECRET is set; otherwise Keycloak generates the secret.
+  client_secret_wo                = var.web_client_secret
+  client_secret_wo_version        = var.web_client_secret_version
   standard_flow_enabled           = true
   pkce_code_challenge_method      = "S256"
   valid_redirect_uris             = [for b in local.web_bases : "${b}/api/auth/callback"]
@@ -116,6 +105,8 @@ resource "keycloak_openid_client" "chatgpt" {
   pkce_code_challenge_method = "S256"
   valid_redirect_uris        = var.chatgpt_redirects
   consent_required           = true
+  # Only the scopes it asks for; no realm or client roles in its tokens.
+  full_scope_allowed = false
 }
 
 resource "keycloak_client_scope_assignments" "chatgpt" {

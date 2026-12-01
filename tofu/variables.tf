@@ -62,10 +62,17 @@ variable "compass_test_url" {
 }
 
 variable "compass_web_client_secret" {
-  description = "dtu-compass-web secret (COMPASS_WEB_CLIENT_SECRET); null lets Keycloak generate one, kept in the encrypted state."
+  description = "dtu-compass-web secret (COMPASS_WEB_CLIENT_SECRET), write-only. Unset: Keycloak generates one, kept in the encrypted state."
   type        = string
   default     = null
   sensitive   = true
+  ephemeral   = true
+}
+
+variable "compass_web_client_secret_version" {
+  description = "Required with compass_web_client_secret (vars.COMPASS_WEB_CLIENT_SECRET_VERSION); bump to push a new secret."
+  type        = string
+  default     = ""
 }
 
 variable "chatgpt_redirect_uris" {

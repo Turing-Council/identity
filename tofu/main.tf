@@ -25,6 +25,7 @@ module "prod" {
   smtp_password = var.smtp_password
 
   mcp_resource_urls = ["${var.compass_url}/mcp"]
+  optional_scopes   = module.compass_prod.plan_scopes
 }
 
 module "test" {
@@ -36,6 +37,7 @@ module "test" {
   smtp_password = var.smtp_password
 
   mcp_resource_urls = ["${var.compass_test_url}/mcp"]
+  optional_scopes   = module.compass_test.plan_scopes
 }
 
 module "compass_prod" {
@@ -44,7 +46,9 @@ module "compass_prod" {
   compass_admin_group_id = module.prod.compass_admin_group_id
   url                    = var.compass_url
   web_client_secret      = var.compass_web_client_secret
-  chatgpt_redirects      = var.chatgpt_redirect_uris
+  # Empty from an unset Actions variable means "no fixed secret".
+  web_client_secret_version = var.compass_web_client_secret_version == "" ? null : var.compass_web_client_secret_version
+  chatgpt_redirects         = var.chatgpt_redirect_uris
 }
 
 module "compass_test" {

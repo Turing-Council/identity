@@ -36,7 +36,7 @@ Every merge to `main` applies to production.
 | `R2_BUCKET`, `R2_ENDPOINT` | Bucket name and `https://<account-id>.r2.cloudflarestorage.com` |
 | `TOFU_STATE_PASSPHRASE` | State/plan encryption passphrase (≥ 16 chars). Losing it loses the state. |
 | `BREVO_SMTP_KEY` | Brevo SMTP key; write-only (`password_wo`), never in state. Bump `smtp_password_version` to push a new key. |
-| `COMPASS_WEB_CLIENT_SECRET` | `dtu-compass-web` secret in `turing-council`. If unset, Keycloak generates one: `tofu output -json compass_web_client_secret`. |
+| `COMPASS_WEB_CLIENT_SECRET` | `dtu-compass-web` secret in `turing-council`, write-only, with variable `COMPASS_WEB_CLIENT_SECRET_VERSION`. If unset, Keycloak generates one (see below). |
 
 Variables (not secrets) on the same environment: `BREVO_SMTP_USER` (Brevo SMTP login) and `SMTP_FROM` (verified sender). Without `BREVO_SMTP_USER` the realms get no SMTP config.
 
@@ -85,4 +85,15 @@ ones included). The `client-id-uri` condition matches hosts, not paths, so any h
 
 Scopes `compass.plans.read` and `compass.plans.write` are optional on the clients and realm-wide
 (so CIMD-registered clients get them). A CIMD client created before these scopes existed keeps
-its old scope list; delete it in the admin console and it is re-created on next use.
+its old scope list; delete it in the admin console and it is re-created on next use. The realm's
+scope lists are set in `modules/realm` (built-ins plus the scopes each app module passes in).
+
+Residual risk, `dtu-compass-chatgpt`: its client id is public and its redirect is ChatGPT's shared
+`connector_platform_oauth_redirect`, so any ChatGPT connector, not only ours, can start a sign-in
+with it. The consent screen names the client and scopes, tokens are limited to the Compass MCP
+audience and the requested `compass.plans.*` scopes (`full_scope_allowed = false`), and consent is
+per user; a per-connector redirect (`/connector/oauth/{callback_id}`) would close this once known.
+
+`dtu-compass-web` secret: if `COMPASS_WEB_CLIENT_SECRET` is set, it is sent write-only (never in
+state) and `vars.COMPASS_WEB_CLIENT_SECRET_VERSION` must be set too (bump it to rotate); if not,
+Keycloak generates the secret and `tofu output -json compass_web_client_secret` shows it.
