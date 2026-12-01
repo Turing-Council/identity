@@ -1,0 +1,34 @@
+variable "realm" {
+  description = "Realm name."
+  type        = string
+}
+
+variable "display_name" {
+  description = "Name on the login page."
+  type        = string
+}
+
+variable "email_pattern" {
+  description = "Java regex every user's email must match (registration, profile and admin edits)."
+  type        = string
+}
+
+variable "smtp" {
+  description = "Brevo SMTP sender; null leaves the realm without mail (CI)."
+  type = object({
+    host             = string
+    port             = number
+    from             = string
+    user             = string
+    password_version = string
+  })
+  default = null
+}
+
+variable "smtp_password" {
+  description = "SMTP password; write-only, never stored in state or plans."
+  type        = string
+  default     = null
+  sensitive   = true
+  ephemeral   = true
+}

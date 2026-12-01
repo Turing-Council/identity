@@ -54,4 +54,7 @@ jobs:
           TF_VAR_cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           TF_VAR_cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
+          TF_VAR_smtp_user: ${{ vars.BREVO_SMTP_USER }}
+          TF_VAR_smtp_from: ${{ vars.SMTP_FROM }}
+          TF_VAR_smtp_password: ${{ secrets.BREVO_SMTP_KEY }}
         run: tofu apply -auto-approve -input=false

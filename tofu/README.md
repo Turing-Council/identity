@@ -2,6 +2,10 @@
 
 Keycloak realm configuration as OpenTofu code, using the official `keycloak/keycloak` provider.
 
+## Layout
+
+`modules/realm` is one realm; `main.tf` instantiates it as `turing-council` and `turing-council-test`.
+
 ## How it runs
 
 | Event | Workflow | What happens |
@@ -31,6 +35,9 @@ Every merge to `main` applies to production.
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token with read/write on the state bucket |
 | `R2_BUCKET`, `R2_ENDPOINT` | Bucket name and `https://<account-id>.r2.cloudflarestorage.com` |
 | `TOFU_STATE_PASSPHRASE` | State/plan encryption passphrase (≥ 16 chars). Losing it loses the state. |
+| `BREVO_SMTP_KEY` | Brevo SMTP key; write-only (`password_wo`), never in state. Bump `smtp_password_version` to push a new key. |
+
+Variables (not secrets) on the same environment: `BREVO_SMTP_USER` (Brevo SMTP login) and `SMTP_FROM` (verified sender). Without `BREVO_SMTP_USER` the realms get no SMTP config.
 
 State and plans are encrypted (`pbkdf2` + `aes_gcm`, enforced) because they hold client secrets.
 

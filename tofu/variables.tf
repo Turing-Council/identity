@@ -22,3 +22,29 @@ variable "cf_access_client_secret" {
   default     = ""
   sensitive   = true
 }
+
+variable "smtp_user" {
+  description = "Brevo SMTP login; empty = no mail (CI)."
+  type        = string
+  default     = ""
+}
+
+variable "smtp_from" {
+  description = "Sender address (a Brevo-verified council address)."
+  type        = string
+  default     = ""
+}
+
+variable "smtp_password" {
+  description = "Brevo SMTP key (secret BREVO_SMTP_KEY). Write-only: never in state or plans."
+  type        = string
+  default     = null
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "smtp_password_version" {
+  description = "Bump to push a new SMTP key; Keycloak only receives the key when this changes."
+  type        = string
+  default     = "1"
+}
