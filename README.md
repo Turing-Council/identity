@@ -1,27 +1,42 @@
-# Project name
+# identity
 
-One or two sentences: what this is and who it's for.
+The Turing Council's sign-in service: one Keycloak at `https://id.turingcouncil.com`, shared by
+Turing Study, DTU Compass and Turing Careers. This repo holds its deployment, its configuration
+and how to run it ([ADR-001](docs/decisions/001-keycloak-deployment.md)).
 
-## Getting started
+| Path | What |
+|---|---|
+| [`compose.yml`](compose.yml) | Keycloak 26.8.2 + Postgres 18, as the Dokploy compose app `keycloak` (project `identity`) |
+| [`compose.ci.yml`](compose.ci.yml) | Override for CI and local runs: publishes the ports on loopback |
+| [`scripts/bootstrap-secrets.sh`](scripts/bootstrap-secrets.sh) | One-time secret generation (human step S3) |
+| [`docs/runbook.md`](docs/runbook.md) | First deploy, Cloudflare Access, upgrade, rollback, restore and drill |
+| [`docs/decisions/`](docs/decisions/) | Architecture decision records |
+
+Realms `turing-council` and `turing-council-test` are configured as code (OpenTofu); a merge to
+`main` applies the change to production.
+
+## Run it locally
 
 ```bash
-# how to install and run it locally
+export EDGE_NETWORK=local KC_DB_PASSWORD=dev KC_BOOTSTRAP_ADMIN_CLIENT_ID=dev KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=dev
+docker compose -f compose.yml -f compose.ci.yml up -d --wait
+curl -s http://127.0.0.1:19000/health/ready
+curl -s http://127.0.0.1:18080/realms/master/.well-known/openid-configuration
+docker compose -f compose.yml -f compose.ci.yml down -v
 ```
+
+The issuer stays `https://id.turingcouncil.com/...` locally. CI runs the same boot on every PR
+([`compose.yml` workflow](.github/workflows/compose.yml)).
 
 ## Contributing
 
-Branch from `main`, open a PR, squash-merge. The PR title must follow [Conventional Commits](https://www.conventionalcommits.org/). See the [org contributing guide](https://github.com/Turing-Council/.github/blob/main/CONTRIBUTING.md).
+Branch from `main`, open a PR, squash-merge. The PR title must follow
+[Conventional Commits](https://www.conventionalcommits.org/). See the
+[org contributing guide](https://github.com/Turing-Council/.github/blob/main/CONTRIBUTING.md).
+Every change to Keycloak's config is a reviewed PR; agents follow [AGENTS.md](AGENTS.md).
+
+Owner: Alessandro.
 
 ## License
 
 [MIT](LICENSE) © Turing Council
-
----
-
-<!-- Delete this block after setup. -->
-> **New repo checklist**
-> - [ ] Rewrite this README.
-> - [ ] Add your ecosystem (npm, pip, docker…) to `.github/dependabot.yml`.
-> - [ ] Branch protection and merge settings are applied by the nightly [repo baseline](https://github.com/Turing-Council/.github#what-applies-automatically-to-every-repo) job (or run it now from the Actions tab of `.github`).
-> - [ ] Optional: add a CI workflow, and add it as a required check in a repo ruleset.
-> - [ ] Optional: want error tracking? Follow the [Sentry setup guide](https://github.com/Turing-Council/dtu-compass/tree/main/docs/templates/sentry).
