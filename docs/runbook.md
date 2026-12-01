@@ -7,19 +7,27 @@ Infra Change Log (Planned → Done).
 
 ## S3: generate the secrets (once, before S4)
 
-On your own machine, logged in with `gh` as an admin of `Turing-Council/identity`, with your
-Brevo SMTP key at hand:
+On your own machine, logged in with `gh` as an admin of `Turing-Council/identity`, with these at
+hand: the Brevo SMTP key and login, the sender address for Keycloak mail, and an R2 access key
+pair scoped to the OpenTofu state bucket, plus that bucket's name and endpoint.
 
 ```
 git clone https://github.com/Turing-Council/identity && cd identity
 scripts/bootstrap-secrets.sh
 ```
 
-It prints the Dokploy env block and the Compass client secret once and waits until you have
-copied them into the Turing Council vault. Then it creates the GitHub environment `identity-prod`
-if missing and stores `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `BREVO_SMTP_KEY` and,
-last, `KEYCLOAK_CLIENT_SECRET` there. Once that last one exists it refuses to run again (the
-bootstrap client is read only on Keycloak's first start); if it fails before, run it again and
+It asks for those values, then prints the Dokploy env block, the Compass client secret and the
+OpenTofu state passphrase once, and waits until you have copied them into the Turing Council
+vault (losing the passphrase makes the encrypted state unreadable). Then it creates the GitHub
+environment `identity-prod` if missing and stores there:
+
+- secrets `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `BREVO_SMTP_KEY`,
+  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `TOFU_STATE_PASSPHRASE`;
+- variables `BREVO_SMTP_USER`, `SMTP_FROM`;
+- last, the secret `KEYCLOAK_CLIENT_SECRET`.
+
+Once that last one exists it refuses to run again (the bootstrap client is read only on
+Keycloak's first start); if it fails before, run it again and
 replace the vault entries. Then, in GitHub → the repo → Settings → Environments → `identity-prod` →
 Deployment branches and tags → **Selected branches and tags** → add `main` only.
 
