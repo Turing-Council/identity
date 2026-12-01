@@ -6,13 +6,21 @@ Keycloak realm configuration as OpenTofu code, using the official `keycloak/keyc
 
 | Event | Workflow | What happens |
 |---|---|---|
-| Pull request | `tofu-pr.yml` | `fmt`/`validate`, boots Keycloak 26.8.2 in Docker, applies, re-plans (must show no changes), runs `scripts/` tests. No production access. |
+| Pull request | `tofu-pr.yml` | `fmt`, a guard (lock file lists only `keycloak/keycloak`, no provisioners or other providers), boots Keycloak 26.8.2 in Docker, `validate`, applies, re-plans (must show no changes), runs `scripts/` tests. No production access. |
 | Merge to `main` | `tofu-apply.yml` | Applies to production (environment `identity-prod`, one apply at a time). The PR merge is the human approval. |
 
-There is no production plan on PRs: `identity-prod` is restricted to `main`, and a read-only
+Deviation from the plan (§2 "PRs: CI ... posts the prod plan"): there is no production plan on PRs: `identity-prod` is restricted to `main`, and a read-only
 plan path would still need the state passphrase (the state holds client secrets) and a
 Keycloak client that can read client secrets, so PR code would see both. The ephemeral apply
 shows what a change does; the apply log on `main` shows what it changed.
+
+## Merge order
+
+1. The compose / ADR-001 PR (Keycloak running at `id.turingcouncil.com`, Access app, secrets set).
+2. This skeleton, then realm settings, then the MCP client policy and the Compass clients together
+   (a CIMD client created between those two keeps a scope list without `compass.plans.*`).
+
+Every merge to `main` applies to production.
 
 ## Secrets (environment `identity-prod`, deployments from `main` only)
 
