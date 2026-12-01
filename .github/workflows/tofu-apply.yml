@@ -57,4 +57,6 @@ jobs:
           TF_VAR_smtp_user: ${{ vars.BREVO_SMTP_USER }}
           TF_VAR_smtp_from: ${{ vars.SMTP_FROM }}
           TF_VAR_smtp_password: ${{ secrets.BREVO_SMTP_KEY }}
+          TF_VAR_compass_web_client_secret: ${{ secrets.COMPASS_WEB_CLIENT_SECRET }}
+          TF_VAR_compass_web_client_secret_version: ${{ vars.COMPASS_WEB_CLIENT_SECRET_VERSION }}
         run: tofu apply -auto-approve -input=false

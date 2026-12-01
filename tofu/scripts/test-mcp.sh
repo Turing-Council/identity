@@ -6,7 +6,8 @@ set -euo pipefail
 
 KC_URL=${KC_URL:-http://localhost:8080}
 REALM=${REALM:-turing-council}
-RESOURCE=${RESOURCE:-https://compass.turingcouncil.com/mcp}
+COMPASS_URL=${COMPASS_URL:-https://compass.turingcouncil.com}
+RESOURCE=$COMPASS_URL/mcp
 CLAUDE_ID=https://claude.ai/oauth/mcp-oauth-client-metadata
 CLAUDE_REDIRECT=https://claude.ai/api/mcp/auth_callback
 USER_EMAIL=mcp-test@student.dtu.dk
@@ -45,9 +46,9 @@ check "discovery lists PKCE S256" "$(jq -r '.code_challenge_methods_supported | 
 verifier=$(openssl rand -hex 32)
 challenge=$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d =)
 
-authorize() { # client_id redirect_uri [resource] -> writes $work/page, prints "status location"
+authorize() { # client_id redirect_uri [resource] [scope] -> writes $work/page, prints "status location"
   local args=(-G "$R/protocol/openid-connect/auth" --data-urlencode "client_id=$1" --data-urlencode "redirect_uri=$2"
-    -d response_type=code -d scope=openid -d "code_challenge=$challenge" -d code_challenge_method=S256 -d state=s1)
+    -d response_type=code --data-urlencode "scope=${4:-openid}" -d "code_challenge=$challenge" -d code_challenge_method=S256 -d state=s1)
   [ -n "${3:-}" ] && args+=(--data-urlencode "resource=$3")
   curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' "${args[@]}"
 }
@@ -78,6 +79,7 @@ uid=$(admin "$KC_URL/admin/realms/$REALM/users" -G --data-urlencode "email=$USER
 admin -o /dev/null "$KC_URL/admin/realms/$REALM/users" -d "$(jq -n --arg e "$USER_EMAIL" --arg p "$USER_PASSWORD" \
   '{username:$e,email:$e,emailVerified:true,enabled:true,firstName:"Mcp",lastName:"Test",
     credentials:[{type:"password",value:$p,temporary:false}]}')"
+uid=$(admin "$KC_URL/admin/realms/$REALM/users" -G --data-urlencode "email=$USER_EMAIL" -d exact=true | jq -r '.[0].id')
 
 form_action() { # the consent form's action is relative
   local a
@@ -110,50 +112,80 @@ else
   fail "unknown resource not refused at authorization ($out)"
 fi
 
-# --- Claude via CIMD: sign in, consent, token with resource -> aud ---
-rm -f "$work/jar"
-out=$(authorize "$CLAUDE_ID" "$CLAUDE_REDIRECT" "$RESOURCE")
-check "Claude CIMD authorization request shows the login page" "${out%% *}" 200
-out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' \
-  --data-urlencode "username=$USER_EMAIL" --data-urlencode "password=$USER_PASSWORD" "$(form_action)")
-# Follow Keycloak-internal redirects (required actions such as the consent screen).
-while [ "${out%% *}" = 302 ] && [[ "${out#* }" == "$KC_URL"* ]]; do
-  out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' "${out#* }")
-done
-if grep -q 'name="accept"' "$work/page"; then
-  pass "consent screen shown"
-  out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' -d accept=Yes "$(form_action)")
-else
-  fail "no consent screen ($out)"
-fi
-loc=${out#* }
-code=$(sed -n 's/.*[?&]code=\([^&]*\).*/\1/p' <<<"$loc")
-check "redirected to Claude with an iss parameter (RFC 9207)" "$(grep -c '[?&]iss=' <<<"$loc")" 1
-if [ -z "$code" ]; then
-  fail "no authorization code ($out)"
-else
-  tok=$(curl -s "$R/protocol/openid-connect/token" -d grant_type=authorization_code --data-urlencode "client_id=$CLAUDE_ID" \
-    --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" --data-urlencode "code=$code" --data-urlencode "code_verifier=$verifier" \
-    --data-urlencode "resource=$RESOURCE")
-  at=$(jq -r '.access_token // empty' <<<"$tok")
-  if [ -z "$at" ]; then
-    fail "token request failed: $tok"
+# signin NAME CLIENT_ID REDIRECT RESOURCE SCOPE [SECRET]: browser sign-in as the test user, accepts
+# consent if asked, redeems the code. Sets $tok (token response) and $claims (access token payload).
+signin() {
+  local name=$1 cid=$2 redirect=$3 resource=$4 scope=$5 secret=${6:-} out loc code payload
+  local extra=()
+  tok='' claims='{}'
+  rm -f "$work/jar"
+  out=$(authorize "$cid" "$redirect" "$resource" "$scope")
+  check "$name: login page" "${out%% *}" 200
+  out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' \
+    --data-urlencode "username=$USER_EMAIL" --data-urlencode "password=$USER_PASSWORD" "$(form_action)")
+  # Follow Keycloak-internal redirects (required actions such as the consent screen).
+  while [ "${out%% *}" = 302 ] && [[ "${out#* }" == "$KC_URL"* ]]; do
+    out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' "${out#* }")
+  done
+  if grep -q 'name="accept"' "$work/page"; then
+    consent=yes
+    out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' -d accept=Yes "$(form_action)")
   else
-    payload=$(cut -d. -f2 <<<"$at" | tr '_-' '/+')
-    while [ $((${#payload} % 4)) -ne 0 ]; do payload="$payload="; done
-    check "access token aud is the resource" "$(base64 -d <<<"$payload" | jq -c .aud)" "\"$RESOURCE\""
-    err=$(curl -s "$R/protocol/openid-connect/token" -d grant_type=refresh_token --data-urlencode "client_id=$CLAUDE_ID" \
-      --data-urlencode "refresh_token=$(jq -r .refresh_token <<<"$tok")" --data-urlencode "resource=https://evil.example.com/mcp" | jq -r .error)
-    check "unknown resource on refresh -> invalid_target" "$err" invalid_target
+    consent=no
   fi
-fi
+  loc=${out#* }
+  check "$name: redirect carries iss (RFC 9207)" "$(grep -c '[?&]iss=' <<<"$loc")" 1
+  code=$(sed -n 's/.*[?&]code=\([^&]*\).*/\1/p' <<<"$loc")
+  [ -n "$code" ] || {
+    fail "$name: no authorization code ($out)"
+    return
+  }
+  [ -n "$resource" ] && extra+=(--data-urlencode "resource=$resource")
+  [ -n "$secret" ] && extra+=(--data-urlencode "client_secret=$secret")
+  tok=$(curl -s "$R/protocol/openid-connect/token" -d grant_type=authorization_code --data-urlencode "client_id=$cid" \
+    --data-urlencode "redirect_uri=$redirect" --data-urlencode "code=$code" --data-urlencode "code_verifier=$verifier" ${extra[@]+"${extra[@]}"})
+  payload=$(jq -r '.access_token // empty' <<<"$tok" | cut -d. -f2 | tr '_-' '/+')
+  [ -n "$payload" ] || {
+    fail "$name: token request failed: $tok"
+    return
+  }
+  while [ $((${#payload} % 4)) -ne 0 ]; do payload="$payload="; done
+  claims=$(base64 -d <<<"$payload")
+}
+
+has_scope() { jq -r --arg s "$1" '.scope | split(" ") | index($s) != null' <<<"$claims"; }
+
+# --- Claude via CIMD ---
+signin claude "$CLAUDE_ID" "$CLAUDE_REDIRECT" "$RESOURCE" "openid compass.plans.read"
+check "claude: consent screen" "$consent" yes
+check "claude: aud is the MCP resource" "$(jq -c .aud <<<"$claims")" "\"$RESOURCE\""
+check "claude: compass.plans.read granted" "$(has_scope compass.plans.read)" true
+err=$(curl -s "$R/protocol/openid-connect/token" -d grant_type=refresh_token --data-urlencode "client_id=$CLAUDE_ID" \
+  --data-urlencode "refresh_token=$(jq -r .refresh_token <<<"$tok")" --data-urlencode "resource=https://evil.example.com/mcp" | jq -r .error)
+check "claude: unknown resource on refresh -> invalid_target" "$err" invalid_target
+
+# --- ChatGPT: pre-registered public client, resource indicator via dtu-compass-mcp's resource_url ---
+signin chatgpt dtu-compass-chatgpt https://chatgpt.com/connector_platform_oauth_redirect "$RESOURCE" "openid compass.plans.write"
+check "chatgpt: consent screen" "$consent" yes
+check "chatgpt: aud is the MCP resource" "$(jq -c .aud <<<"$claims")" "\"$RESOURCE\""
+check "chatgpt: compass.plans.write granted" "$(has_scope compass.plans.write)" true
+
+# --- web: confidential client, aud dtu-compass-api, groups limited to compass-admin ---
+gid=$(admin "$KC_URL/admin/realms/$REALM/groups" -G -d search=compass-admin | jq -r '.[] | select(.name=="compass-admin") | .id')
+admin -X PUT "$KC_URL/admin/realms/$REALM/users/$uid/groups/$gid"
+web_id=$(admin "$KC_URL/admin/realms/$REALM/clients" -G -d clientId=dtu-compass-web | jq -r '.[0].id')
+web_secret=$(admin "$KC_URL/admin/realms/$REALM/clients/$web_id/client-secret" | jq -r .value)
+signin web dtu-compass-web "$COMPASS_URL/api/auth/callback" "" openid "$web_secret"
+check "web: no consent screen" "$consent" no
+check "web: aud includes dtu-compass-api" "$(jq -r '[.aud] | flatten | index("dtu-compass-api") != null' <<<"$claims")" true
+check "web: groups is exactly [compass-admin]" "$(jq -c .groups <<<"$claims")" '["compass-admin"]'
+check "web: access token lives 5 min" "$(jq '.exp - .iat' <<<"$claims")" 300
 
 no_pkce "$CLAUDE_ID" "$CLAUDE_REDIRECT" "claude (registered)"
 
 created=$(admin "$KC_URL/admin/realms/$REALM/clients" -G --data-urlencode "clientId=$CLAUDE_ID" | jq -c '.[0] | {consentRequired, publicClient}')
 check "CIMD client is public with consent required" "$created" '{"consentRequired":true,"publicClient":true}'
 
-uid=$(admin "$KC_URL/admin/realms/$REALM/users" -G --data-urlencode "email=$USER_EMAIL" -d exact=true | jq -r '.[0].id')
 admin -X DELETE "$KC_URL/admin/realms/$REALM/users/$uid"
 
 if [ "$fails" != 0 ]; then

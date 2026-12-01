@@ -49,14 +49,29 @@ variable "smtp_password_version" {
   default     = "1"
 }
 
-variable "compass_mcp_url" {
-  description = "Production Compass MCP endpoint (RFC 8707 resource)."
+variable "compass_url" {
+  description = "Production DTU Compass origin; the MCP resource is <origin>/mcp."
   type        = string
-  default     = "https://compass.turingcouncil.com/mcp"
+  default     = "https://compass.turingcouncil.com"
 }
 
-variable "compass_test_mcp_url" {
-  description = "Test Compass MCP endpoint. Placeholder host until a Compass test deployment exists."
+variable "compass_test_url" {
+  description = "Test DTU Compass origin. Placeholder host until a Compass test deployment exists."
   type        = string
-  default     = "https://compass-test.turingcouncil.com/mcp"
+  default     = "https://compass-test.turingcouncil.com"
+}
+
+variable "compass_web_client_secret" {
+  description = "dtu-compass-web secret (COMPASS_WEB_CLIENT_SECRET); null lets Keycloak generate one, kept in the encrypted state."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "chatgpt_redirect_uris" {
+  description = "ChatGPT connector redirect URIs."
+  type        = list(string)
+  # Stable URI, used because Keycloak sends the RFC 9207 iss parameter;
+  # source: https://developers.openai.com/apps-sdk/build/auth ("Redirect URL", read 01/12/2026).
+  default = ["https://chatgpt.com/connector_platform_oauth_redirect"]
 }
