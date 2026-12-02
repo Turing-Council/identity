@@ -180,6 +180,10 @@ web_secret=$(admin "$KC_URL/admin/realms/$REALM/clients/$web_id/client-secret" |
 signin web dtu-compass-web "$COMPASS_URL/api/auth/callback" "" openid "$web_secret"
 check "web: no consent screen" "$consent" no
 check "web: aud includes dtu-compass-api" "$(jq -r '[.aud] | flatten | index("dtu-compass-api") != null' <<<"$claims")" true
+# The ID token names the client only: Compass refuses any non-api token whose aud includes the api.
+idp=$(jq -r '.id_token // empty' <<<"$tok" | cut -d. -f2 | tr '_-' '/+')
+while [ $((${#idp} % 4)) -ne 0 ]; do idp="$idp="; done
+check "web: ID token aud is only dtu-compass-web" "$(base64 -d <<<"$idp" | jq -c '[.aud] | flatten')" '["dtu-compass-web"]'
 check "web: groups is exactly [compass-admin]" "$(jq -c .groups <<<"$claims")" '["compass-admin"]'
 check "web: access token lives 5 min" "$(jq '.exp - .iat' <<<"$claims")" 300
 

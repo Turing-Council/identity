@@ -68,6 +68,7 @@ resource "keycloak_openid_audience_protocol_mapper" "web_api" {
   client_id                = keycloak_openid_client.web.id
   name                     = "aud dtu-compass-api"
   included_client_audience = keycloak_openid_client.api.client_id
+  add_to_id_token          = false # the ID token's aud is the client only; Compass refuses ID tokens naming the api
 }
 
 # `groups` claim limited to compass-admin: a client role of the web client, held by the
@@ -121,4 +122,5 @@ resource "keycloak_openid_audience_protocol_mapper" "chatgpt_mcp" {
   client_id                = keycloak_openid_client.chatgpt.id
   name                     = "aud dtu-compass-mcp"
   included_client_audience = keycloak_openid_client.mcp.client_id
+  add_to_id_token          = false
 }
