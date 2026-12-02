@@ -1,0 +1,178 @@
+resource "keycloak_realm" "this" {
+  realm        = var.realm
+  display_name = var.display_name
+  enabled      = true
+
+  attributes = {
+    adminEventsExpiration = 30 * 24 * 3600
+  }
+
+  # Decision 4: self-registration with verified email; the domain check is the email validator below.
+  registration_allowed     = true
+  verify_email             = true
+  login_with_email_allowed = true
+  reset_password_allowed   = true
+  # The email is the username, so nobody can take someone else's address as a username.
+  registration_email_as_username = true
+  password_policy                = "length(12) and maxLength(128) and notUsername and notEmail"
+
+  # Decision 3.
+  access_token_lifespan                = "5m"
+  revoke_refresh_token                 = true
+  refresh_token_max_reuse              = 0
+  offline_session_idle_timeout         = "720h" # 30 d
+  offline_session_max_lifespan_enabled = true
+  offline_session_max_lifespan         = "4320h" # 180 d
+
+  security_defenses {
+    brute_force_detection {
+      permanent_lockout = false
+    }
+  }
+
+  dynamic "smtp_server" {
+    for_each = var.smtp == null ? [] : [var.smtp]
+    content {
+      host              = smtp_server.value.host
+      port              = smtp_server.value.port
+      from              = smtp_server.value.from
+      from_display_name = var.display_name
+      starttls          = true
+      auth {
+        username            = smtp_server.value.user
+        password_wo         = var.smtp_password
+        password_wo_version = smtp_server.value.password_version
+      }
+    }
+  }
+}
+
+resource "keycloak_realm_events" "this" {
+  realm_id                     = keycloak_realm.this.id
+  events_enabled               = true
+  events_expiration            = 30 * 24 * 3600
+  events_listeners             = ["jboss-logging"]
+  admin_events_enabled         = true
+  admin_events_details_enabled = true
+}
+
+resource "keycloak_group" "admins" {
+  realm_id = keycloak_realm.this.id
+  name     = "admins"
+}
+
+resource "keycloak_group" "compass_admin" {
+  realm_id = keycloak_realm.this.id
+  name     = "compass-admin"
+}
+
+# Flow conditions test roles, not groups, so group `admins` carries realm role `admin`.
+resource "keycloak_role" "admin" {
+  realm_id    = keycloak_realm.this.id
+  name        = "admin"
+  description = "Council admin; sign-in always requires OTP."
+}
+
+# Humans administer each council realm through this group (console /admin/<realm>/console/,
+# behind Cloudflare Access and OTP). No humans live in master: the bootstrap service account
+# is the break-glass there.
+data "keycloak_openid_client" "realm_management" {
+  realm_id  = keycloak_realm.this.id
+  client_id = "realm-management"
+}
+
+data "keycloak_role" "realm_admin" {
+  realm_id  = keycloak_realm.this.id
+  client_id = data.keycloak_openid_client.realm_management.id
+  name      = "realm-admin"
+}
+
+resource "keycloak_group_roles" "admins" {
+  realm_id = keycloak_realm.this.id
+  group_id = keycloak_group.admins.id
+  role_ids = [keycloak_role.admin.id, data.keycloak_role.realm_admin.id]
+}
+
+# Account-console self-deletion: the required action plus account/delete-account for every user.
+resource "keycloak_required_action" "delete_account" {
+  realm_id = keycloak_realm.this.id
+  alias    = "delete_account"
+  enabled  = true
+}
+
+resource "keycloak_default_roles" "this" {
+  realm_id = keycloak_realm.this.id
+  default_roles = [
+    "offline_access",
+    "uma_authorization",
+    "account/view-profile",
+    "account/manage-account",
+    "account/delete-account",
+  ]
+}
+
+# Keycloak's default user profile, plus the DTU email pattern.
+resource "keycloak_realm_user_profile" "this" {
+  realm_id = keycloak_realm.this.id
+
+  attribute {
+    name         = "username"
+    display_name = "$${username}"
+    validator {
+      name   = "length"
+      config = { min = "3", max = "255" }
+    }
+    validator { name = "username-prohibited-characters" }
+    validator { name = "up-username-not-idn-homograph" }
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+  }
+
+  attribute {
+    name               = "email"
+    display_name       = "$${email}"
+    required_for_roles = ["user"]
+    validator { name = "email" }
+    validator {
+      name   = "length"
+      config = { max = "255" }
+    }
+    validator {
+      name = "pattern"
+      config = {
+        pattern       = var.email_pattern
+        error-message = "Use your DTU email address (@dtu.dk or @student.dtu.dk)."
+      }
+    }
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+  }
+
+  dynamic "attribute" {
+    for_each = ["firstName", "lastName"]
+    content {
+      name               = attribute.value
+      display_name       = "$${${attribute.value}}"
+      required_for_roles = ["user"]
+      validator {
+        name   = "length"
+        config = { max = "255" }
+      }
+      validator { name = "person-name-prohibited-characters" }
+      permissions {
+        view = ["admin", "user"]
+        edit = ["admin", "user"]
+      }
+    }
+  }
+
+  group {
+    name                = "user-metadata"
+    display_header      = "User metadata"
+    display_description = "Attributes, which refer to user metadata"
+  }
+}
