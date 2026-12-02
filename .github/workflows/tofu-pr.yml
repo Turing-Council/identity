@@ -53,6 +53,7 @@ jobs:
       - name: Start Keycloak
         run: |
           docker run -d --name keycloak -p 8080:8080 -p 9000:9000 \
+            -v "$GITHUB_WORKSPACE/themes/turing-council:/opt/keycloak/themes/turing-council:ro" \
             -e KC_BOOTSTRAP_ADMIN_CLIENT_ID="$KEYCLOAK_CLIENT_ID" \
             -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET="$KEYCLOAK_CLIENT_SECRET" \
             -e KC_HEALTH_ENABLED=true \

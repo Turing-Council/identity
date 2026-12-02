@@ -1,0 +1,225 @@
+/* Turing Council on top of keycloak.v2 (PatternFly 5, dark theme forced in theme.properties).
+   Colours and type from the TC brand book: navy layout, white text, lilac secondary text, Poppins. */
+
+@font-face { font-family: "Poppins"; font-weight: 400; font-style: normal; font-display: swap; src: url("../fonts/Poppins-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Poppins"; font-weight: 500; font-style: normal; font-display: swap; src: url("../fonts/Poppins-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Poppins"; font-weight: 600; font-style: normal; font-display: swap; src: url("../fonts/Poppins-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Poppins"; font-weight: 700; font-style: normal; font-display: swap; src: url("../fonts/Poppins-Bold.ttf") format("truetype"); }
+
+:root {
+    color-scheme: dark;
+
+    --tc-navy: #030F4F;
+    --tc-navy-900: #02092F;
+    --tc-navy-700: #17225D;
+    --tc-navy-500: #2E386D;
+    --tc-lilac: #C3C6EC;
+    --tc-white: #FFFFFF;
+    /* Not in the brand palette: status colours for errors, chosen for AA contrast on navy. */
+    --tc-error: #FF8A80;
+
+    --pf-v5-global--FontFamily--text: "Poppins", Arial, sans-serif;
+    --pf-v5-global--FontFamily--text--vf: var(--pf-v5-global--FontFamily--text);
+    --pf-v5-global--FontFamily--heading: var(--pf-v5-global--FontFamily--text);
+    --pf-v5-global--FontFamily--heading--vf: var(--pf-v5-global--FontFamily--text);
+
+    --pf-v5-global--BackgroundColor--100: var(--tc-navy-700);
+    --pf-v5-global--BackgroundColor--200: var(--tc-navy);
+    --pf-v5-global--BackgroundColor--300: var(--tc-navy-700);
+    --pf-v5-global--BackgroundColor--400: var(--tc-navy);
+    --pf-v5-global--BackgroundColor--light-100: var(--tc-navy-700);
+    --pf-v5-global--BackgroundColor--dark-100: var(--tc-navy-700);
+
+    --pf-v5-global--Color--100: var(--tc-white);
+    --pf-v5-global--Color--200: var(--tc-lilac);
+    --pf-v5-global--Color--light-100: var(--tc-white);
+    --pf-v5-global--Color--dark-100: var(--tc-white);
+
+    --pf-v5-global--BorderColor--100: var(--tc-navy-500);
+    --pf-v5-global--BorderColor--200: var(--tc-lilac);
+    --pf-v5-global--BorderColor--400: var(--tc-lilac);
+
+    /* PatternFly re-maps --100 to --light-100/--dark-100 inside components, so set all three. */
+    --pf-v5-global--primary-color--100: var(--tc-white);
+    --pf-v5-global--primary-color--light-100: var(--tc-white);
+    --pf-v5-global--primary-color--dark-100: var(--tc-white);
+    --pf-v5-global--active-color--100: var(--tc-white);
+    --pf-v5-global--link--Color: var(--tc-lilac);
+    --pf-v5-global--link--Color--hover: var(--tc-white);
+    --pf-v5-global--link--Color--visited: var(--tc-lilac);
+    --pf-v5-global--link--Color--light: var(--tc-lilac);
+    --pf-v5-global--link--Color--light--hover: var(--tc-white);
+    --pf-v5-global--link--Color--dark: var(--tc-lilac);
+    --pf-v5-global--link--Color--dark--hover: var(--tc-white);
+
+    --pf-v5-global--info-color--100: var(--tc-lilac);
+    --pf-v5-global--info-color--200: var(--tc-lilac);
+    --pf-v5-global--danger-color--100: var(--tc-error);
+    --pf-v5-global--danger-color--200: var(--tc-error);
+
+    --keycloak-bg-logo-url: none;
+}
+
+.login-pf,
+.login-pf body {
+    background: var(--tc-navy);
+}
+
+/* Logo: the realm name stays in the markup for screen readers, the lockup is drawn instead. */
+#kc-header-wrapper {
+    width: min(18.75rem, 100%);
+    aspect-ratio: 363.19 / 143.57;
+    margin: 0 auto;
+    background: url("../img/tc-lockup-horizontal-tagline-dark.svg") center / contain no-repeat;
+    font-size: 0;
+}
+
+.pf-v5-c-login__main {
+    border-radius: 16px;
+    box-shadow: none;
+}
+
+.pf-v5-c-login__main-header {
+    border-top: 0;
+}
+
+.pf-v5-c-form__label-text {
+    font-weight: 500;
+}
+
+#kc-page-title {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.pf-v5-c-form-control {
+    --pf-v5-c-form-control--BackgroundColor: var(--tc-navy);
+    --pf-v5-c-form-control--before--BorderTopColor: var(--tc-lilac);
+    --pf-v5-c-form-control--before--BorderRightColor: var(--tc-lilac);
+    --pf-v5-c-form-control--before--BorderLeftColor: var(--tc-lilac);
+    --pf-v5-c-form-control--after--BorderBottomColor: var(--tc-lilac);
+    border-radius: 6px;
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+    border-radius: 6px;
+}
+
+.pf-v5-c-form-control.pf-m-readonly {
+    --pf-v5-c-form-control--m-readonly--BackgroundColor: var(--tc-navy-500);
+}
+
+.pf-v5-c-form-control input::placeholder {
+    color: var(--tc-lilac);
+}
+
+/* Primary: white on navy, lilac on hover/focus. Secondary/link: white and lilac. */
+.pf-v5-c-button {
+    --pf-v5-c-button--BorderRadius: 999px;
+    --pf-v5-c-button--after--BorderRadius: 999px;
+    --pf-v5-c-button--FontWeight: 600;
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--tc-white);
+    --pf-v5-c-button--m-primary--Color: var(--tc-navy);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--tc-lilac);
+    --pf-v5-c-button--m-primary--hover--Color: var(--tc-navy);
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--tc-lilac);
+    --pf-v5-c-button--m-primary--focus--Color: var(--tc-navy);
+    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--tc-lilac);
+    --pf-v5-c-button--m-primary--active--Color: var(--tc-navy);
+    --pf-v5-c-button--m-secondary--Color: var(--tc-white);
+    --pf-v5-c-button--m-secondary--hover--Color: var(--tc-white);
+    --pf-v5-c-button--m-secondary--focus--Color: var(--tc-white);
+    --pf-v5-c-button--m-secondary--active--Color: var(--tc-white);
+    --pf-v5-c-button--m-secondary--after--BorderColor: var(--tc-white);
+    --pf-v5-c-button--m-secondary--hover--after--BorderColor: var(--tc-lilac);
+    --pf-v5-c-button--m-secondary--focus--after--BorderColor: var(--tc-lilac);
+    --pf-v5-c-button--m-secondary--active--after--BorderColor: var(--tc-lilac);
+    --pf-v5-c-button--m-link--Color: var(--tc-lilac);
+    --pf-v5-c-button--m-link--hover--Color: var(--tc-white);
+    --pf-v5-c-button--m-link--focus--Color: var(--tc-white);
+    --pf-v5-c-button--m-link--active--Color: var(--tc-white);
+    --pf-v5-c-button--m-control--Color: var(--tc-lilac);
+    --pf-v5-c-button--m-control--BackgroundColor: var(--tc-navy);
+    --pf-v5-c-button--m-control--after--BorderTopColor: var(--tc-lilac);
+    --pf-v5-c-button--m-control--after--BorderRightColor: var(--tc-lilac);
+    --pf-v5-c-button--m-control--after--BorderBottomColor: var(--tc-lilac);
+    --pf-v5-c-button--m-control--after--BorderLeftColor: transparent;
+}
+
+/* Password field + show/hide button read as one rounded control. */
+.pf-v5-c-input-group__item:first-child .pf-v5-c-form-control,
+.pf-v5-c-input-group__item:first-child .pf-v5-c-form-control::before,
+.pf-v5-c-input-group__item:first-child .pf-v5-c-form-control::after {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+
+.pf-v5-c-button.pf-m-control,
+.pf-v5-c-button.pf-m-control::after {
+    border-radius: 0 6px 6px 0;
+}
+
+a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* Visible focus on every interactive element (white ring with a navy gap). */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.pf-v5-c-button:focus-visible {
+    outline: 2px solid var(--tc-white);
+    outline-offset: 2px;
+}
+
+/* Light native boxes: the dark ones have too little contrast on navy. */
+input[type="checkbox"],
+input[type="radio"] {
+    color-scheme: light;
+    accent-color: var(--tc-lilac);
+}
+
+.pf-v5-c-alert {
+    --pf-v5-c-alert--BackgroundColor: var(--tc-navy);
+    --pf-v5-c-alert--m-inline--m-danger--BackgroundColor: var(--tc-navy);
+    --pf-v5-c-alert--m-inline--m-warning--BackgroundColor: var(--tc-navy);
+    --pf-v5-c-alert--m-inline--m-info--BackgroundColor: var(--tc-navy);
+    --pf-v5-c-alert--m-inline--m-success--BackgroundColor: var(--tc-navy);
+    border-radius: 8px;
+}
+
+/* The parent puts the "restart login" tooltip to the right of the field, which widens the page on
+   phones even while hidden; show it under the button instead. */
+.kc-login-tooltip .kc-tooltip-text {
+    top: calc(100% + 6px);
+    left: auto;
+    right: 0;
+}
+
+.kc-login-tooltip .kc-tooltip-text::after {
+    display: none;
+}
+
+/* The parent's 70%/30% columns push the language menu past the card's padding. */
+@media (min-width: 768px) {
+    div.pf-v5-c-login__main-header:has(.pf-v5-c-login__main-header-utilities) {
+        grid-template-columns: 1fr auto;
+    }
+}
+
+/* Small screens (down to 320 px): no card edge, the form runs full width on navy. */
+@media (max-width: 34rem) {
+    .pf-v5-c-login__main {
+        border-radius: 0;
+        background: var(--tc-navy);
+    }
+
+    .pf-v5-c-login__main-header,
+    .pf-v5-c-login__main-body {
+        padding-inline: 1rem;
+    }
+}

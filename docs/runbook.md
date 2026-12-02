@@ -159,6 +159,48 @@ it. Autodeploy is off, so merging deploys nothing. In this order:
 Postgres majors are ignored by Dependabot: they need a dump, a new volume and a restore, planned
 as their own change.
 
+After every Keycloak upgrade, open the login page once: the theme below is CSS on top of
+Keycloak's own `keycloak.v2` theme, so a big upstream change can still shift the layout.
+
+## Theme
+
+The council look for the sign-in pages and emails lives in
+[`themes/turing-council/`](../themes/turing-council/):
+
+- `login/` extends Keycloak's `keycloak.v2`: one stylesheet (`resources/css/turing-council.css`),
+  the logo and favicon, self-hosted Poppins (OFL, licence next to the fonts; no Google Fonts, so
+  no third-party request) and a few message overrides (`messages/`: sentence case, "DTU email").
+  No `.ftl` template is copied, so upgrades don't break it.
+- `email/` extends `base`: `html/template.ftl` is the HTML layout, `messages/messages_en.properties`
+  the English subjects and text. Plain-text parts and other languages stay Keycloak's. Mails load
+  the logo from `https://id.turingcouncil.com/resources/…/email/turing-council/img/` (public route).
+- Logo files come from the [brand kit](https://github.com/Turing-Council/brand-kit) (`02-lockup/`,
+  `01-logo/`). Anything the brand book doesn't cover needs the Head of Marketing & Communications'
+  OK.
+
+`compose.yml` mounts the folder read-only into the container. Dokploy deploys the compose from a
+clone of this repo, so the relative path `./themes/turing-council` resolves inside that clone.
+
+To change it:
+
+1. Run Keycloak locally with the theme mounted. `start-dev` doesn't cache themes, so a reload
+   shows each edit:
+
+   ```
+   docker run --rm -p 127.0.0.1:18080:8080 -e KC_BOOTSTRAP_ADMIN_CLIENT_ID=dev -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=dev \
+     -v "$PWD/themes/turing-council:/opt/keycloak/themes/turing-council:ro" \
+     quay.io/keycloak/keycloak:26.8.2 start-dev --features=cimd,resource-indicators
+   ```
+
+   Apply `tofu/` to it as in [tofu/README.md](../tofu/README.md#run-locally) and open
+   `http://localhost:18080/realms/turing-council-test/account`. To see mails, point the realm's
+   SMTP settings at a local mail catcher.
+2. Open a PR. CI boots the compose and checks that Keycloak lists the theme.
+3. After the merge: Dokploy → `keycloak` → **Deploy**, then Dokploy → Web Server → **Terminal**:
+   `docker restart <appName>-keycloak-1`. Keycloak caches themes until it restarts, and a Deploy
+   that changes only theme files may leave the running container as it is. Sign-in is down for
+   the minute or two Keycloak takes to start; pick a quiet time. Then open the login page.
+
 ## Rollback
 
 - **Compose change** (not an image): revert the PR, then **Deploy**.
