@@ -180,6 +180,10 @@ The council look for the sign-in pages and emails lives in
 
 `compose.yml` mounts the folder read-only into the container. Dokploy deploys the compose from a
 clone of this repo, so the relative path `./themes/turing-council` resolves inside that clone.
+Both realms select it in OpenTofu (`login_theme`, `email_theme` in
+[`tofu/modules/realm/main.tf`](../tofu/modules/realm/main.tf)); the account console keeps
+Keycloak's default. A theme that isn't deployed yet makes Keycloak fall back to its default look,
+so deploy theme files before merging a realm change that names a new theme.
 
 To change it:
 

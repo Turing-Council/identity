@@ -3,6 +3,11 @@ resource "keycloak_realm" "this" {
   display_name = var.display_name
   enabled      = true
 
+  # Council look (themes/turing-council). The account console keeps Keycloak's default: it is a
+  # separate React app that this CSS-only theme doesn't cover, and students rarely open it.
+  login_theme = "turing-council"
+  email_theme = "turing-council"
+
   attributes = {
     adminEventsExpiration = 30 * 24 * 3600
   }
@@ -37,7 +42,10 @@ resource "keycloak_realm" "this" {
       port              = smtp_server.value.port
       from              = smtp_server.value.from
       from_display_name = var.display_name
-      starttls          = true
+      # Replies reach a person, and a real reply-to helps the mail look less like spam.
+      reply_to              = "contact@turingcouncil.com"
+      reply_to_display_name = "Turing Council"
+      starttls              = true
       auth {
         username            = smtp_server.value.user
         password_wo         = var.smtp_password
