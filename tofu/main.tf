@@ -24,7 +24,8 @@ module "prod" {
   smtp          = local.smtp
   smtp_password = var.smtp_password
 
-  mcp_resource_urls = [var.compass_mcp_url]
+  mcp_resource_urls = ["${var.compass_url}/mcp"]
+  optional_scopes   = module.compass_prod.plan_scopes
 }
 
 module "test" {
@@ -35,5 +36,26 @@ module "test" {
   smtp          = local.smtp
   smtp_password = var.smtp_password
 
-  mcp_resource_urls = [var.compass_test_mcp_url]
+  mcp_resource_urls = ["${var.compass_test_url}/mcp"]
+  optional_scopes   = module.compass_test.plan_scopes
+}
+
+module "compass_prod" {
+  source                 = "./modules/compass"
+  realm_id               = module.prod.realm_id
+  compass_admin_group_id = module.prod.compass_admin_group_id
+  url                    = var.compass_url
+  web_client_secret      = var.compass_web_client_secret
+  # Empty from an unset Actions variable means "no fixed secret".
+  web_client_secret_version = var.compass_web_client_secret_version == "" ? null : var.compass_web_client_secret_version
+  chatgpt_redirects         = var.chatgpt_redirect_uris
+}
+
+module "compass_test" {
+  source                 = "./modules/compass"
+  realm_id               = module.test.realm_id
+  compass_admin_group_id = module.test.compass_admin_group_id
+  url                    = var.compass_test_url
+  dev_redirects          = true
+  chatgpt_redirects      = var.chatgpt_redirect_uris
 }
