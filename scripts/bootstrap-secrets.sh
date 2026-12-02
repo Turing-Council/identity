@@ -79,5 +79,5 @@ gh variable set COMPASS_WEB_CLIENT_SECRET_VERSION --body 1 --repo "$repo" --env 
 set_secret KEYCLOAK_CLIENT_SECRET "$client_secret" # last: it arms the guard above
 # KC_DB_PASSWORD stays out of GitHub: only Dokploy needs it.
 
-printf '\nStored in %s (%s). Secrets: KEYCLOAK_CLIENT_ID, KEYCLOAK_CLIENT_SECRET, COMPASS_WEB_CLIENT_SECRET, BREVO_SMTP_KEY, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_ENDPOINT, TOFU_STATE_PASSPHRASE. Variables: BREVO_SMTP_USER, SMTP_FROM.\n' "$repo" "$env"
+printf '\nStored in %s (%s). Secrets: KEYCLOAK_CLIENT_ID, KEYCLOAK_CLIENT_SECRET, COMPASS_WEB_CLIENT_SECRET, BREVO_SMTP_KEY, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_ENDPOINT, TOFU_STATE_PASSPHRASE. Variables: BREVO_SMTP_USER, SMTP_FROM, COMPASS_WEB_CLIENT_SECRET_VERSION.\n' "$repo" "$env"
 printf '%s\n' "If it failed before this line, run it again and replace the vault entries with the new values."
