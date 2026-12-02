@@ -3,6 +3,11 @@ resource "keycloak_realm" "this" {
   display_name = var.display_name
   enabled      = true
 
+  # Council look (themes/turing-council). The account console keeps Keycloak's default: it is a
+  # separate React app that this CSS-only theme doesn't cover, and students rarely open it.
+  login_theme = "turing-council"
+  email_theme = "turing-council"
+
   attributes = {
     adminEventsExpiration = 30 * 24 * 3600
   }
@@ -23,6 +28,9 @@ resource "keycloak_realm" "this" {
   offline_session_idle_timeout         = "720h" # 30 d
   offline_session_max_lifespan_enabled = true
   offline_session_max_lifespan         = "4320h" # 180 d
+  # Email verification / password reset links: Keycloak's 5 min default expires while students
+  # look for the mail (it can land in spam). The link is single-use either way.
+  action_token_generated_by_user_lifespan = "12h"
 
   security_defenses {
     brute_force_detection {
@@ -37,7 +45,10 @@ resource "keycloak_realm" "this" {
       port              = smtp_server.value.port
       from              = smtp_server.value.from
       from_display_name = var.display_name
-      starttls          = true
+      # Replies reach a person, and a real reply-to helps the mail look less like spam.
+      reply_to              = "contact@turingcouncil.com"
+      reply_to_display_name = "Turing Council"
+      starttls              = true
       auth {
         username            = smtp_server.value.user
         password_wo         = var.smtp_password
