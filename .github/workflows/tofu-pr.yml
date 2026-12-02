@@ -70,6 +70,11 @@ jobs:
         env:
           KC_URL: http://localhost:8080
         run: scripts/test-mcp.sh
+      - name: Live contract script (same checks the weekly job runs against id.turingcouncil.com)
+        env:
+          KC_URL: http://localhost:8080
+          REALM: turing-council-test
+        run: scripts/contract-live.sh
       - name: Keycloak logs
         if: failure()
         run: docker logs keycloak | tail -200
