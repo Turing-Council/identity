@@ -103,6 +103,6 @@ Keycloak generates the secret and `tofu output -json compass_web_client_secret` 
 `.github/workflows/contract.yml` runs `scripts/contract-live.sh` every Monday against the deployed
 `turing-council-test` realm: discovery (CIMD, `none`, S256, RFC 9207 `iss`), an untrusted
 client_id refused, PKCE required, an unknown resource refused (`invalid_target`). It needs no
-secrets and creates nothing except, at most once, the Claude CIMD client Claude itself would create.
+secrets and creates no users or clients except, at most once, the Claude CIMD client Claude itself would create; each run leaves a transient login session and a few LOGIN_ERROR events (kept 30 days).
 It is off until the repository variable `CONTRACT_ENABLED` is `true` (set it after go-live). The PR
 workflow runs the same script against the ephemeral Keycloak, so the script itself stays tested.

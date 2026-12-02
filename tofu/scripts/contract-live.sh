@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Read-only contract checks of the MCP features on a DEPLOYED realm (default: turing-council-test).
-# No credentials and no users: only discovery and authorization requests that
-# Keycloak refuses before anything is stored. Catches an upgrade that drops or changes the
-# experimental cimd / resource-indicators behaviour (plan §2 Ops, work item 13).
+# No credentials. Creates no users and no clients except, at most once, the Claude CIMD client that
+# Claude itself would create; one run leaves a transient login session (~30 min) and a few
+# LOGIN_ERROR events (kept 30 days). Catches an upgrade that drops or changes the experimental
+# cimd / resource-indicators behaviour (plan §2 Ops, work item 13).
 # Usage: tofu/scripts/contract-live.sh   (env: KC_URL, REALM, COMPASS_URL)
 set -euo pipefail
 
@@ -41,28 +42,38 @@ challenge=$(openssl rand -hex 32 | openssl dgst -sha256 -binary | openssl base64
 # An untrusted client_id URL is refused before any fetch or registration.
 out=$(auth --data-urlencode client_id=https://evil.example.com/client.json \
   --data-urlencode redirect_uri=https://evil.example.com/cb -d "code_challenge=$challenge" -d code_challenge_method=S256)
-case "$out" in 2* | 3*) fail "untrusted client_id accepted ($out)" ;; *) pass "untrusted client_id refused (${out%% *})" ;; esac
+# "Client not found" = the CIMD policy condition never matched, so nothing was fetched.
+if [ "${out%% *}" = 400 ] && grep -q 'Client not found' "$page"; then
+  pass "untrusted client_id refused without fetch"
+else
+  fail "untrusted client_id not refused as expected ($out)"
+fi
 
 # PKCE is required for the public ChatGPT client: no challenge, or method plain.
 out=$(auth --data-urlencode "client_id=$CHATGPT_ID" --data-urlencode "redirect_uri=$CHATGPT_REDIRECT")
-case "$out" in *error=invalid_request*) pass "no PKCE -> invalid_request" ;; *) fail "no PKCE accepted ($out)" ;; esac
+case "$out" in *error=invalid_request*challenge*) pass "no PKCE -> invalid_request" ;; *) fail "no PKCE accepted ($out)" ;; esac
 out=$(auth --data-urlencode "client_id=$CHATGPT_ID" --data-urlencode "redirect_uri=$CHATGPT_REDIRECT" \
   -d code_challenge=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqr -d code_challenge_method=plain)
-case "$out" in *error=invalid_request*) pass "PKCE plain -> invalid_request" ;; *) fail "PKCE plain accepted ($out)" ;; esac
+case "$out" in *error=invalid_request*challenge*) pass "PKCE plain -> invalid_request" ;; *) fail "PKCE plain accepted ($out)" ;; esac
 
 # Resource indicators: the CIMD policy's allow-list refuses an unknown resource at authorization
 # (pre-registered clients like ChatGPT's are only checked at the token endpoint). This is the one
 # request that may make Keycloak fetch Claude's public metadata document, as Claude itself would.
 out=$(auth --data-urlencode "client_id=$CLAUDE_ID" --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" \
   -d "code_challenge=$challenge" -d code_challenge_method=S256 --data-urlencode resource=https://evil.example.com/mcp)
-if [[ "$out" == *error=invalid_target* ]] || { [ "${out%% *}" = 400 ] && grep -qi 'resource' "$page"; }; then
+if [[ "$out" == *error=invalid_target* ]] || { [ "${out%% *}" = 400 ] && grep -q 'requested resource is invalid' "$page"; }; then
   pass "unknown resource -> invalid_target"
 else
   fail "unknown resource not refused ($out)"
 fi
-out=$(auth --data-urlencode "client_id=$CHATGPT_ID" --data-urlencode "redirect_uri=$CHATGPT_REDIRECT" \
+# Positive control for the same allow-list: the realm's own MCP URL reaches the login form.
+out=$(auth --data-urlencode "client_id=$CLAUDE_ID" --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" \
   -d "code_challenge=$challenge" -d code_challenge_method=S256 --data-urlencode "resource=$COMPASS_URL/mcp")
-case "$out" in 200\ *) pass "own MCP resource reaches the login page" ;; *) fail "own MCP resource refused ($out)" ;; esac
+if [ "${out%% *}" = 200 ] && grep -q 'name="username"' "$page"; then
+  pass "own MCP resource reaches the login form"
+else
+  fail "own MCP resource refused ($out)"
+fi
 
 [ "$fails" -eq 0 ] || {
   echo "$fails check(s) failed" >&2
