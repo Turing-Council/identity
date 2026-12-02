@@ -59,13 +59,18 @@ case "$out" in *error=invalid_request*challenge*) pass "PKCE plain -> invalid_re
 # Resource indicators: the CIMD policy's allow-list refuses an unknown resource at authorization
 # (pre-registered clients like ChatGPT's are only checked at the token endpoint). This is the one
 # request that may make Keycloak fetch Claude's public metadata document, as Claude itself would.
-out=$(auth --data-urlencode "client_id=$CLAUDE_ID" --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" \
-  -d "code_challenge=$challenge" -d code_challenge_method=S256 --data-urlencode resource=https://evil.example.com/mcp)
-if [[ "$out" == *error=invalid_target* ]] || { [ "${out%% *}" = 400 ] && grep -q 'requested resource is invalid' "$page"; }; then
-  pass "unknown resource -> invalid_target"
-else
-  fail "unknown resource not refused ($out)"
-fi
+# One retry: Keycloak's fetch of Claude's metadata document can fail transiently (seen once on CI).
+for try in 1 2; do
+  out=$(auth --data-urlencode "client_id=$CLAUDE_ID" --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" \
+    -d "code_challenge=$challenge" -d code_challenge_method=S256 --data-urlencode resource=https://evil.example.com/mcp)
+  if [[ "$out" == *error=invalid_target* ]] || { [ "${out%% *}" = 400 ] && grep -q 'requested resource is invalid' "$page"; }; then
+    pass "unknown resource -> invalid_target"
+    break
+  elif [ "$try" = 2 ]; then
+    fail "unknown resource not refused ($out; page: $(grep -o 'kc-feedback-text[^<]*' "$page" | head -1))"
+  fi
+  sleep 5
+done
 # Positive control for the same allow-list: the realm's own MCP URL reaches the login form.
 out=$(auth --data-urlencode "client_id=$CLAUDE_ID" --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" \
   -d "code_challenge=$challenge" -d code_challenge_method=S256 --data-urlencode "resource=$COMPASS_URL/mcp")
