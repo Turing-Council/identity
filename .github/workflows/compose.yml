@@ -41,14 +41,16 @@ jobs:
           curl -fsS http://127.0.0.1:18080/realms/master/.well-known/openid-configuration \
             | jq -e '.issuer == "https://id.turingcouncil.com/realms/master" and .client_id_metadata_document_supported == true'
 
-      - name: Bootstrap client gets a token; both experimental features are on
+      - name: Bootstrap client gets a token; both experimental features and the council theme are there
         run: |
           token=$(curl -fsS http://127.0.0.1:18080/realms/master/protocol/openid-connect/token \
             -d grant_type=client_credentials -d client_id="$KC_BOOTSTRAP_ADMIN_CLIENT_ID" \
             --data-urlencode client_secret="$KC_BOOTSTRAP_ADMIN_CLIENT_SECRET" | jq -er .access_token)
           echo "::add-mask::$token"
           curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:18080/admin/serverinfo \
-            | jq -e '[.features[] | select(.enabled) | .name] | contains(["CIMD", "RESOURCE_INDICATORS"])'
+            | jq -e '([.features[] | select(.enabled) | .name] | contains(["CIMD", "RESOURCE_INDICATORS"]))
+                and ([.themes.login[].name] | index("turing-council"))
+                and ([.themes.email[].name] | index("turing-council"))'
 
       - name: Logs
         if: failure()

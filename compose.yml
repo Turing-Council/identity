@@ -33,6 +33,10 @@ services:
       # Service-account client OpenTofu authenticates with; only read when the master realm is first created.
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: ${KC_BOOTSTRAP_ADMIN_CLIENT_ID:?set KC_BOOTSTRAP_ADMIN_CLIENT_ID}
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${KC_BOOTSTRAP_ADMIN_CLIENT_SECRET:?set KC_BOOTSTRAP_ADMIN_CLIENT_SECRET}
+    volumes:
+      # Council login/email theme. Dokploy deploys from a clone of this repo, so the relative path
+      # works; Keycloak reads themes at start, so a theme change needs a Deploy (docs/runbook.md).
+      - ./themes/turing-council:/opt/keycloak/themes/turing-council:ro
     networks: [internal, default]
     depends_on:
       keycloak-db:
