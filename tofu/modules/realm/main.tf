@@ -28,6 +28,9 @@ resource "keycloak_realm" "this" {
   offline_session_idle_timeout         = "720h" # 30 d
   offline_session_max_lifespan_enabled = true
   offline_session_max_lifespan         = "4320h" # 180 d
+  # Email verification / password reset links: Keycloak's 5 min default expires while students
+  # look for the mail (it can land in spam). The link is single-use either way.
+  action_token_generated_by_user_lifespan = "12h"
 
   security_defenses {
     brute_force_detection {
