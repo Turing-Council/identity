@@ -1,0 +1,50 @@
+# tofu/
+
+Keycloak realm configuration as OpenTofu code, using the official `keycloak/keycloak` provider.
+
+## How it runs
+
+| Event | Workflow | What happens |
+|---|---|---|
+| Pull request | `tofu-pr.yml` | `fmt`, a guard (lock file lists only `keycloak/keycloak`, no provisioners or other providers), boots Keycloak 26.8.2 in Docker, `validate`, applies, re-plans (must show no changes), runs `scripts/` tests. No production access. |
+| Merge to `main` | `tofu-apply.yml` | Applies to production (environment `identity-prod`, one apply at a time). The PR merge is the human approval. |
+
+Deviation from the plan (§2 "PRs: CI ... posts the prod plan"): there is no production plan on PRs: `identity-prod` is restricted to `main`, and a read-only
+plan path would still need the state passphrase (the state holds client secrets) and a
+Keycloak client that can read client secrets, so PR code would see both. The ephemeral apply
+shows what a change does; the apply log on `main` shows what it changed.
+
+## Merge order
+
+1. The compose / ADR-001 PR (Keycloak running at `id.turingcouncil.com`, Access app, secrets set).
+2. This skeleton, then realm settings, then the MCP client policy and the Compass clients together
+   (a CIMD client created between those two keeps a scope list without `compass.plans.*`).
+
+Every merge to `main` applies to production.
+
+## Secrets (environment `identity-prod`, deployments from `main` only)
+
+| Secret | What |
+|---|---|
+| `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET` | Bootstrap service-account client (`KC_BOOTSTRAP_ADMIN_CLIENT_ID/SECRET`) |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Access service token `github-actions-identity`; sent by the provider's `additional_headers` on every request, the token request included |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token with read/write on the state bucket |
+| `R2_BUCKET`, `R2_ENDPOINT` | Bucket name and `https://<account-id>.r2.cloudflarestorage.com` |
+| `TOFU_STATE_PASSPHRASE` | State/plan encryption passphrase (≥ 16 chars). Losing it loses the state. |
+
+State and plans are encrypted (`pbkdf2` + `aes_gcm`, enforced) because they hold client secrets.
+
+## Run locally
+
+```sh
+cd tofu
+export KEYCLOAK_CLIENT_ID=... KEYCLOAK_CLIENT_SECRET=... TF_VAR_state_passphrase=...
+# against a local Keycloak with local state:
+printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf   # gitignored
+TF_VAR_keycloak_url=http://localhost:8080 tofu init && tofu apply
+# against production (needs the Access token and R2 credentials as above):
+tofu init -backend-config="bucket=$R2_BUCKET" -backend-config="key=identity/tofu.tfstate" \
+  -backend-config="endpoints={s3=\"$R2_ENDPOINT\"}"
+```
+
+Access headers were checked against a stand-in proxy that returns 403 without them: the token request and every admin call carried them (provider 5.11.0), so no `cloudflared` fallback is needed.
