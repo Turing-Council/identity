@@ -32,3 +32,8 @@ variable "smtp_password" {
   sensitive   = true
   ephemeral   = true
 }
+
+variable "mcp_resource_urls" {
+  description = "RFC 8707 resource values MCP clients may request tokens for."
+  type        = list(string)
+}

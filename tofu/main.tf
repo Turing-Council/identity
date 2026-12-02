@@ -23,6 +23,8 @@ module "prod" {
   email_pattern = local.dtu_email_pattern
   smtp          = local.smtp
   smtp_password = var.smtp_password
+
+  mcp_resource_urls = [var.compass_mcp_url]
 }
 
 module "test" {
@@ -32,4 +34,6 @@ module "test" {
   email_pattern = local.dtu_email_pattern
   smtp          = local.smtp
   smtp_password = var.smtp_password
+
+  mcp_resource_urls = [var.compass_test_mcp_url]
 }

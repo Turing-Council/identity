@@ -48,3 +48,15 @@ variable "smtp_password_version" {
   type        = string
   default     = "1"
 }
+
+variable "compass_mcp_url" {
+  description = "Production Compass MCP endpoint (RFC 8707 resource)."
+  type        = string
+  default     = "https://compass.turingcouncil.com/mcp"
+}
+
+variable "compass_test_mcp_url" {
+  description = "Test Compass MCP endpoint. Placeholder host until a Compass test deployment exists."
+  type        = string
+  default     = "https://compass-test.turingcouncil.com/mcp"
+}
