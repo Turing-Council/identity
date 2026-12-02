@@ -1,0 +1,8 @@
+# CI and local runs: `docker compose -f compose.yml -f compose.ci.yml up -d --wait`.
+# No Traefik here, so the labels are inert; this only publishes the ports on loopback.
+# Set EDGE_NETWORK to any value and the three secrets to throwaway ones (see .github/workflows/compose.yml).
+services:
+  keycloak:
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:19000:9000"
