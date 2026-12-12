@@ -16,28 +16,22 @@ name: identity
 
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
-    # Experimental MCP features are server-wide, so they are pinned here with the image (ADR-001).
-    command: ["start", "--features=cimd,resource-indicators"]
+    # Our image (Dockerfile): upstream Keycloak plus the council theme and the build options
+    # (database, health, metrics, the cimd and resource-indicators features), baked in by kc.sh build.
+    build: .
+    command: ["start", "--optimized"]
     restart: unless-stopped
     mem_limit: 2g # Keycloak's default heap is 70% of this
     environment:
       KC_HOSTNAME: https://id.turingcouncil.com
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: "true" # TLS ends at Cloudflare; Traefik speaks plain HTTP to us
-      KC_HEALTH_ENABLED: "true"
-      KC_METRICS_ENABLED: "true"
-      KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://keycloak-db-internal:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set KC_DB_PASSWORD}
       # Service-account client OpenTofu authenticates with; only read when the master realm is first created.
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: ${KC_BOOTSTRAP_ADMIN_CLIENT_ID:?set KC_BOOTSTRAP_ADMIN_CLIENT_ID}
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${KC_BOOTSTRAP_ADMIN_CLIENT_SECRET:?set KC_BOOTSTRAP_ADMIN_CLIENT_SECRET}
-    volumes:
-      # Council login/email theme. Dokploy deploys from a clone of this repo, so the relative path
-      # works; Keycloak reads themes at start, so a theme change needs a Deploy (docs/runbook.md).
-      - ./themes/turing-council:/opt/keycloak/themes/turing-council:ro
     networks: [internal, default]
     depends_on:
       keycloak-db:
@@ -48,7 +42,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 300s # first start builds the server; slow on a busy host. Healthy as soon as a check passes
+      start_period: 300s # first start migrates the database; slow on a busy host. Healthy as soon as a check passes
     labels:
       - traefik.enable=true
       - traefik.docker.network=${EDGE_NETWORK:?set EDGE_NETWORK to the Dokploy app name (appName)}

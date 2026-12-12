@@ -89,3 +89,15 @@ Cloudflare Access is human-only.
 
 The council gets a second VM or needs sign-in to survive a node restart; Keycloak drops or breaks
 `cimd` / `resource-indicators`; Keycloak's memory no longer fits next to the other apps.
+
+## Amendment (2026-12-12, ADR-002 phase 1): our own image
+
+The runtime is no longer the upstream image as-is. [`Dockerfile`](../../Dockerfile) builds ours
+`FROM quay.io/keycloak/keycloak:<pinned tag>`: it adds the React login theme jar
+([`theme/`](../../theme/), Keycloakify) to `providers/`, copies the email and account themes
+(`themes/turing-council`) and runs `kc.sh build` with the build options (`postgres`, health,
+metrics, `cimd`, `resource-indicators`). Keycloak starts with `start --optimized`. The pinned
+upstream tag and the experimental features now live in the Dockerfile, still reviewed PRs that CI
+builds and boots; Dependabot bumps the `FROM` line. `compose.yml` builds the image (Dokploy builds
+it from the clone on Deploy); CI also publishes it to `ghcr.io/turing-council/identity-keycloak`
+on every merge to `main`, with the digest to pin in the job summary.

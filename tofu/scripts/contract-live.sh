@@ -67,14 +67,15 @@ for try in 1 2; do
     pass "unknown resource -> invalid_target"
     break
   elif [ "$try" = 2 ]; then
-    fail "unknown resource not refused ($out; page: $(grep -o 'kc-feedback-text[^<]*' "$page" | head -1))"
+    fail "unknown resource not refused ($out; page: $(grep -oE 'kc-feedback-text[^<]*|"summary": "[^"]*"' "$page" | head -1))"
   fi
   sleep 5
 done
 # Positive control for the same allow-list: the realm's own MCP URL reaches the login form.
 out=$(auth --data-urlencode "client_id=$CLAUDE_ID" --data-urlencode "redirect_uri=$CLAUDE_REDIRECT" \
   -d "code_challenge=$challenge" -d code_challenge_method=S256 --data-urlencode "resource=$COMPASS_URL/mcp")
-if [ "${out%% *}" = 200 ] && grep -q 'name="username"' "$page"; then
+# The React theme renders in the browser: the raw page holds kcContext, not the form markup.
+if [ "${out%% *}" = 200 ] && grep -qE 'name="username"|kcContext\.pageId = "login\.ftl"' "$page"; then
   pass "own MCP resource reaches the login form"
 else
   fail "own MCP resource refused ($out)"

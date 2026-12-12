@@ -21,3 +21,23 @@ updates:
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
+  # Dockerfile FROM lines: the upstream Keycloak image (ours is built on it) and the theme's Node.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: "npm"
+    directory: "/theme"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      theme:
+        patterns: ["*"]
+        # Keycloakify bumps get their own PR: each one needs the compatibility check (docs/runbook.md, "Upgrade").
+        exclude-patterns: ["keycloakify"]
+    commit-message:
+      prefix: "chore(deps)"
