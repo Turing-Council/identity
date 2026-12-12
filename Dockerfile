@@ -3,7 +3,7 @@
 # (themes/) and the build options, baked in by `kc.sh build`. Start it with `start --optimized`. Dependabot bumps the FROM lines.
 
 # The theme jar: Vite + Keycloakify; keycloakify packs the jar with Maven.
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS theme
+FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS theme
 RUN apt-get update && apt-get install -y --no-install-recommends maven && rm -rf /var/lib/apt/lists/*
 WORKDIR /theme
 COPY theme/package.json theme/package-lock.json ./
