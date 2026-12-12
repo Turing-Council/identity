@@ -210,6 +210,10 @@ resource "keycloak_realm_user_profile" "this" {
     display_name = "Apps using this account"
     multi_valued = true
     validator {
+      name   = "multivalued"
+      config = { max = "20" }
+    }
+    validator {
       name   = "length"
       config = { max = "255" }
     }

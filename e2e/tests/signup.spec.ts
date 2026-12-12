@@ -51,11 +51,11 @@ async function admin(path: string, init: RequestInit = {}) {
 const userByEmail = async (email: string) => (await admin(`/users?exact=true&email=${encodeURIComponent(email)}`))[0];
 
 /** The newest email to this address (polls Mailpit). */
-async function mail(to: string, subject: RegExp, skip = 0): Promise<{ text: string; subject: string }> {
+async function mail(to: string, subject: RegExp): Promise<{ text: string; subject: string }> {
     for (let i = 0; i < 40; i++) {
         const found = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`).then(r => r.json());
         const msgs = (found.messages ?? []).filter((m: { Subject: string }) => subject.test(m.Subject));
-        if (msgs.length > skip) {
+        if (msgs.length > 0) {
             const m = await fetch(`${MAILPIT}/api/v1/message/${msgs[0].ID}`).then(r => r.json());
             return { text: m.Text, subject: m.Subject };
         }
@@ -133,8 +133,7 @@ test("sign-up by link in a second browser: confirm page, account ready; the firs
 
     // The link a second time (another tab): spent.
     const again = await second.context().newPage();
-    await again.goto(link);
-    await again.getByRole("button", { name: "Continue" }).click();
+    await again.goto(link); // the confirm page itself refuses it now
     await expect(again.locator("body")).toContainText("This link was already used.");
 
     // The link was used: the starting tab can't finish with the code.
@@ -148,6 +147,28 @@ test("sign-up by link in a second browser: confirm page, account ready; the firs
     await expect(second.locator("#kc-page-title")).toContainText("Your account is ready.");
     expect((await userByEmail(email)).emailVerified).toBe(true);
 
+    // After the sign-up finished, too: "already used", not "expired".
+    await again.goto(link);
+    await expect(again.locator("body")).toContainText("This link was already used.");
+
+});
+
+test("sign-up by link in the same browser that started it", async ({ browser }) => {
+    const page = await newPage(browser);
+    const email = newEmail();
+    await startSignup(page, email);
+    const { link } = await codeMail(email);
+    const tab = await page.context().newPage(); // the email opened in another tab of the same browser
+    await tab.goto(link);
+    await expect(tab.locator("#kc-content")).toContainText(email);
+    await tab.getByRole("button", { name: "Continue" }).click();
+    await aboutYou(tab);
+    await tab.getByRole("button", { name: "Not now" }).click();
+    await tab.waitForURL(/\/tc-signup\/done/);
+    await expect(tab.locator("#kc-page-title")).toContainText("Your account is ready.");
+    // Signed in to the council in this browser: the app's own sign-in passes straight through.
+    await page.goto(authUrl(WEB));
+    expect((await expectApp(page)).searchParams.get("code")).toBeTruthy();
 });
 
 test("already registered: the same page, and an email that says so instead of a code", async ({ browser }) => {

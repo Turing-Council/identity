@@ -232,20 +232,34 @@ changes nothing students see: the flow is only bound once its step exists, so th
 stays. A merge to `main` changes both, so:
 
 1. Merge the PR. `tofu-apply` runs and fails on `tc-signup-email-code` (or waits for approval in
-   `identity-prod`: don't approve yet).
+   `identity-prod`: don't approve yet). The parts that don't need the image still apply, so from
+   then on the account console shows an empty "Apps using this account" field before the feature
+   exists. Harmless, but do steps 2 and 3 straight away.
 2. Dokploy → `keycloak` → **Deploy** (rebuilds the image with the jar; a minute or two of
    downtime). Check `/admin/serverinfo` (admin console → **Provider info**) lists
    `tc-signup-email-code`.
 3. GitHub → Actions → `tofu-apply` → **Re-run** (or approve it). It must end green.
-4. On `turing-council-test`: create an account with a DTU address you own (code and link), then
-   sign in to the test Compass once. Then the same on `turing-council`.
+4. Create an account with a DTU address you own (code and link) on `turing-council-test` and
+   sign in to the test Compass, then the same on `turing-council`. One `tofu-apply` changes both
+   realms at once, so the test realm is no canary here: production already has the new sign-up
+   when you test. CI's e2e run is the pre-merge check.
 
 Sign-up emails go through Brevo like every other realm mail. Limits are in the provider README;
 the daily cap is the realm module's `signup_daily_cap` (300). Alert on the log line
 `TC-SIGNUP-DAILY-CAP`.
 
-**Rollback:** revert the PR. The revert's apply rebinds Keycloak's own registration flow, then
-Deploy the old image. Accounts created meanwhile are normal accounts and keep working.
+**Rollback** takes two PRs. The keycloak provider computes `registration_flow`, so a plain revert
+leaves `tc-registration` bound (removing the argument changes nothing) and then fails to delete
+the flow ("flow is used"). Not tested in CI; it follows from the provider's schema.
+
+1. A PR that sets `registration_flow = "registration"` (Keycloak's own flow) in
+   `keycloak_authentication_bindings.this` (`tofu/modules/realm/flows.tf`); merge it and let it
+   apply. In a hurry, rebind it by hand instead: admin console → the realm → **Authentication** →
+   `registration` → **Bind flow** → Registration flow, in both realms.
+2. Then revert this PR (keeping `registration_flow = "registration"`), and Deploy the old image
+   after its apply.
+
+Accounts created meanwhile are normal accounts and keep working.
 
 CI covers it end to end: `tofu-pr` boots the image with Mailpit (`compose.ci.yml`) as the realms'
 SMTP server and runs the Playwright tests in [`e2e/`](../e2e/) (sign-up by code and by link, already
