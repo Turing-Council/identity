@@ -15,7 +15,8 @@ jobs:
   boot:
     name: Compose boot
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The image build can wait out Maven Central 429s for ~15 min (Dockerfile, theme stage).
+    timeout-minutes: 25
     env:
       COMPOSE: docker compose -f compose.yml -f compose.ci.yml
       EDGE_NETWORK: unused-in-ci
