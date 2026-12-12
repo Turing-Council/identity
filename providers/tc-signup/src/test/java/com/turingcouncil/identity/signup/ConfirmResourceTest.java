@@ -123,6 +123,15 @@ class ConfirmResourceTest {
     }
 
     @Test
+    void getAfterTheSignUpFinishedSaysAlreadyUsedNotExpired() {
+        sent("a1");
+        guard.finish("a@dtu.dk", "a1");
+        resource.confirmPage("tok");
+        verify(forms).setError("tcSignupLinkUsed");
+        verify(forms, never()).setAttribute(org.mockito.ArgumentMatchers.eq("tcEmail"), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void postContinuesInThisBrowserAndClosesTheStartingTab() {
         String code = sent("a1");
         ConfirmResource.Next next = resource.start("tok");

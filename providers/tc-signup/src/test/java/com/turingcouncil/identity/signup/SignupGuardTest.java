@@ -168,8 +168,12 @@ class SignupGuardTest {
         assertEquals(Link.EXPIRED, guard.consumeLink("b1").outcome());
 
         send("c@dtu.dk", "c1");
+        assertFalse(guard.linkUsed("c1"));
         guard.finish("c@dtu.dk", "c1");
         assertEquals(Link.ALREADY_USED, guard.consumeLink("c1").outcome());
+        assertTrue(guard.linkUsed("c1")); // the tombstone outlives the attempt...
+        store.now += SignupGuard.LINK_TTL;
+        assertFalse(guard.linkUsed("c1")); // ...until the link's own TTL is over
 
         send("d@dtu.dk", "d1");
         store.now += SignupGuard.RESEND_COOLDOWN;

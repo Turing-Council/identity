@@ -59,8 +59,13 @@ public class ConfirmResource implements RealmResourceProvider, RealmResourceProv
     public Response confirmPage(@QueryParam("token") String token) {
         RealmModel realm = session.getContext().getRealm();
         String reject = reject(token);
-        String email = reject != null ? null
-                : guard(realm).emailOf(session.tokens().decode(token, ConfirmToken.class).attempt);
+        String email = null;
+        if (reject == null) {
+            String attempt = session.tokens().decode(token, ConfirmToken.class).attempt;
+            // Spent (by this link, the code, or a finished sign-up) wins over "gone": the attempt is dropped on finish.
+            reject = guard(realm).linkUsed(attempt) ? "tcSignupLinkUsed" : null;
+            email = reject != null ? null : guard(realm).emailOf(attempt);
+        }
         if (reject != null || email == null) {
             return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, reject != null ? reject : "tcSignupLinkExpired");
         }
