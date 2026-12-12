@@ -10,6 +10,7 @@ locals {
   smtp = var.smtp_user == "" ? null : {
     host             = var.smtp_host
     port             = var.smtp_port
+    starttls         = var.smtp_starttls
     from             = var.smtp_from
     user             = var.smtp_user
     password_version = var.smtp_password_version

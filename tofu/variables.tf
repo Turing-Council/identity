@@ -41,6 +41,12 @@ variable "smtp_port" {
   default     = 587
 }
 
+variable "smtp_starttls" {
+  description = "STARTTLS (required by Keycloak when on). Off only for CI's Mailpit, which has no TLS."
+  type        = bool
+  default     = true
+}
+
 variable "smtp_from" {
   description = "Sender address (a Brevo-verified council address)."
   type        = string

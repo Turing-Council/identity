@@ -45,6 +45,7 @@ jobs:
       # Both realms send mail to Mailpit (compose.ci.yml), so the sign-up e2e can read the codes.
       TF_VAR_smtp_host: mailpit
       TF_VAR_smtp_port: 1025
+      TF_VAR_smtp_starttls: false
       TF_VAR_smtp_user: ci
       TF_VAR_smtp_from: noreply@turingcouncil.com
       TF_VAR_smtp_password: ci-throwaway-secret

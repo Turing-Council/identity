@@ -18,6 +18,7 @@ variable "smtp" {
   type = object({
     host             = string
     port             = number
+    starttls         = bool
     from             = string
     user             = string
     password_version = string

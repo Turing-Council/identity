@@ -59,7 +59,7 @@ resource "keycloak_realm" "this" {
       # Replies reach a person, and a real reply-to helps the mail look less like spam.
       reply_to              = "contact@turingcouncil.com"
       reply_to_display_name = "Turing Council"
-      starttls              = true
+      starttls              = smtp_server.value.starttls
       auth {
         username            = smtp_server.value.user
         password_wo         = var.smtp_password

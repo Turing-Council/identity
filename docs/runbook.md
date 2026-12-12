@@ -209,7 +209,7 @@ To change it:
    it locally (`docker compose -f compose.yml -f compose.ci.yml up --build`, secrets as in
    `.github/workflows/compose.yml`), apply `tofu/` to it as in
    [tofu/README.md](../tofu/README.md#run-locally) with `TF_VAR_smtp_host=mailpit`,
-   `TF_VAR_smtp_port=1025` and throwaway `TF_VAR_smtp_user`/`_from`/`_password`, and read the mails
+   `TF_VAR_smtp_port=1025`, `TF_VAR_smtp_starttls=false` and throwaway `TF_VAR_smtp_user`/`_from`/`_password`, and read the mails
    in Mailpit on `http://127.0.0.1:18025`.
 2. Open a PR. CI builds the image, boots it, checks that Keycloak lists all three themes and that the
    login page renders through the theme.
