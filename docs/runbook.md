@@ -167,7 +167,7 @@ Keycloakify's pages from the data Keycloak hands them, so a changed page can bre
 
 ## Theme
 
-The council look for the sign-in pages and emails, both named `turing-council`:
+The council look for the sign-in pages, the account console and emails, all named `turing-council`:
 
 - **Login: [`theme/`](../theme/)**, a Vite + React + [Keycloakify](https://docs.keycloakify.dev)
   project (ADR-002). Today it is Keycloakify's default pages restyled
@@ -184,17 +184,21 @@ The council look for the sign-in pages and emails, both named `turing-council`:
   and text. Plain-text parts and other languages stay Keycloak's. Mails load the logo from
   `https://id.turingcouncil.com/resources/…/email/turing-council/img/` (public route). The
   `Dockerfile` copies the folder into the image.
-- Keycloak picks a theme per name **and** type, so the jar's `login` and the folder's `email`
-  combine under the one name. Don't add a `login/` folder under `themes/turing-council/` again:
+- **Account: [`themes/turing-council/account/`](../themes/turing-council/account/)** extends
+  `keycloak.v3` (the React account console) and only swaps its favicon (`resources/favicon.svg`).
+  The realms select it with `account_theme`. The `Dockerfile` copies it with the email theme.
+- Keycloak picks a theme per name **and** type, so the jar's `login` and the folder's `email` and
+  `account` combine under the one name. Don't add a `login/` folder under `themes/turing-council/` again:
   it would compete with the jar.
 - Logo files come from the [brand kit](https://github.com/Turing-Council/brand-kit) (`02-lockup/`,
   `01-logo/`). Anything the brand book doesn't cover needs the Head of Marketing & Communications'
   OK.
 
-Both realms select the themes in OpenTofu (`login_theme`, `email_theme` in
-[`tofu/modules/realm/main.tf`](../tofu/modules/realm/main.tf)); the account console keeps
-Keycloak's default. A theme that isn't deployed yet makes Keycloak fall back to its default look,
-so deploy the image before merging a realm change that names a new theme.
+Both realms select the themes in OpenTofu (`login_theme`, `email_theme`, `account_theme` in
+[`tofu/modules/realm/main.tf`](../tofu/modules/realm/main.tf)). OpenTofu refuses a theme name the
+server doesn't list (`theme ... does not exist on the server`), so `tofu-apply` stays red until the
+theme is deployed. Deploy the image first, check `/admin/serverinfo` lists the theme, then merge the
+realm change that names it.
 
 To change it:
 
@@ -205,7 +209,7 @@ To change it:
    `.github/workflows/compose.yml`), apply `tofu/` to it as in
    [tofu/README.md](../tofu/README.md#run-locally) and point the realm's SMTP settings at a local
    mail catcher.
-2. Open a PR. CI builds the image, boots it, checks that Keycloak lists both themes and that the
+2. Open a PR. CI builds the image, boots it, checks that Keycloak lists all three themes and that the
    login page renders through the theme.
 3. After the merge: Dokploy → `keycloak` → **Deploy**. The theme is in the image, so the Deploy
    rebuilds and restarts Keycloak. Sign-in is down for the minute or two Keycloak takes to start;

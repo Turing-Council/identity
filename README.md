@@ -9,7 +9,7 @@ and how to run it ([ADR-001](docs/decisions/001-keycloak-deployment.md)).
 | [`compose.yml`](compose.yml) | Keycloak 26.8.2 + Postgres 18.7, as the Dokploy compose app `keycloak` (project `identity`) |
 | [`compose.ci.yml`](compose.ci.yml) | Override for CI and local runs: publishes the ports on loopback |
 | [`theme/`](theme/) | The council's login theme (Vite + React + Keycloakify), built into a jar ([runbook](docs/runbook.md#theme)) |
-| [`themes/turing-council/`](themes/turing-council/) | The council's email theme (FreeMarker) |
+| [`themes/turing-council/`](themes/turing-council/) | The council's email theme (FreeMarker) and account-console theme (favicon only) |
 | [`Dockerfile`](Dockerfile) | Our Keycloak image: upstream plus both themes and the build options |
 | [`scripts/bootstrap-secrets.sh`](scripts/bootstrap-secrets.sh) | One-time secret generation (human step S3) |
 | [`docs/runbook.md`](docs/runbook.md) | First deploy, Cloudflare Access, upgrade, rollback, restore and drill |

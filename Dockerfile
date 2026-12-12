@@ -1,5 +1,5 @@
 # Our Keycloak image (ADR-002 §2, amends ADR-001): the pinned upstream image plus the React login
-# theme jar (theme/), the FreeMarker email theme (themes/) and the build options, baked in by
+# theme jar (theme/), the email and account themes (themes/) and the build options, baked in by
 # `kc.sh build`. Start it with `start --optimized`. Dependabot bumps both FROM lines.
 
 # The theme jar: Vite + Keycloakify; keycloakify packs the jar with Maven.
