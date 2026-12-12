@@ -59,3 +59,9 @@ variable "microsoft_client_secret" {
   default     = null
   sensitive   = true
 }
+
+variable "signup_daily_cap" {
+  description = "Sign-up emails (code or \"already registered\") per realm per UTC day; above it sign-up shows \"busy\"."
+  type        = number
+  default     = 300
+}

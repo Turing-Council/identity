@@ -29,6 +29,18 @@ variable "smtp_user" {
   default     = ""
 }
 
+variable "smtp_host" {
+  description = "SMTP server. Brevo in production; CI points it at Mailpit (compose.ci.yml)."
+  type        = string
+  default     = "smtp-relay.brevo.com"
+}
+
+variable "smtp_port" {
+  description = "SMTP port (587 STARTTLS for Brevo)."
+  type        = number
+  default     = 587
+}
+
 variable "smtp_from" {
   description = "Sender address (a Brevo-verified council address)."
   type        = string

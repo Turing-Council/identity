@@ -108,9 +108,32 @@ resource "keycloak_authentication_execution" "deny" {
   requirement       = "REQUIRED"
 }
 
+# ADR-002 §1: email-first sign-up. The provider's step (providers/tc-signup) does every page
+# (email, code or link, about you) and creates the verified user, so it is the only execution.
+resource "keycloak_authentication_flow" "registration" {
+  realm_id = keycloak_realm.this.id
+  alias    = "tc-registration"
+}
+
+resource "keycloak_authentication_execution" "signup" {
+  realm_id          = keycloak_realm.this.id
+  parent_flow_alias = keycloak_authentication_flow.registration.alias
+  authenticator     = "tc-signup-email-code"
+  requirement       = "REQUIRED"
+}
+
+resource "keycloak_authentication_execution_config" "signup" {
+  realm_id     = keycloak_realm.this.id
+  execution_id = keycloak_authentication_execution.signup.id
+  alias        = "tc-signup"
+  # Sign-up emails per realm per UTC day (Brevo quota and sender reputation, ADR-002 §2).
+  config = { dailyCap = tostring(var.signup_daily_cap) }
+}
+
 resource "keycloak_authentication_bindings" "this" {
   realm_id          = keycloak_realm.this.id
   browser_flow      = keycloak_authentication_flow.browser.alias
+  registration_flow = keycloak_authentication_flow.registration.alias
   direct_grant_flow = keycloak_authentication_flow.no_direct_grant.alias
 
   # Bind only once the flow is complete.
@@ -122,5 +145,6 @@ resource "keycloak_authentication_bindings" "this" {
     keycloak_authentication_execution.otp_configured,
     keycloak_authentication_execution.otp_form,
     keycloak_authentication_execution.deny,
+    keycloak_authentication_execution_config.signup,
   ]
 }

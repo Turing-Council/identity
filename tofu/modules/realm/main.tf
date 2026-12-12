@@ -122,6 +122,16 @@ resource "keycloak_required_action" "delete_account" {
   enabled  = true
 }
 
+# ADR-002 (providers/tc-signup): the per-app question, the passkey offer after sign-up, and
+# Keycloak's passkey registration the offer hands over to. None is a default action: the sign-up
+# step adds the offer to new users, and the opt-in asks only when `tc.apps` lacks the client.
+resource "keycloak_required_action" "signup" {
+  for_each = toset(["tc-app-opt-in", "tc-offer-passkey", "webauthn-register-passwordless"])
+  realm_id = keycloak_realm.this.id
+  alias    = each.key
+  enabled  = true
+}
+
 resource "keycloak_default_roles" "this" {
   realm_id = keycloak_realm.this.id
   default_roles = [
@@ -190,6 +200,31 @@ resource "keycloak_realm_user_profile" "this" {
         view = ["admin", "user"]
         edit = ["admin", "user"]
       }
+    }
+  }
+
+  # ADR-002 §4: the apps this account may be used in; none = all apps. Students change it in the
+  # account console.
+  attribute {
+    name         = "tc.apps"
+    display_name = "Apps using this account"
+    multi_valued = true
+    validator {
+      name   = "length"
+      config = { max = "255" }
+    }
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+  }
+
+  # Set by tc-offer-passkey once the student has answered; never shown to them.
+  attribute {
+    name = "tc.passkey-offered"
+    permissions {
+      view = ["admin"]
+      edit = ["admin"]
     }
   }
 

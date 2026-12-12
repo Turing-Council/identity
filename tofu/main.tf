@@ -8,8 +8,8 @@ locals {
   dtu_email_pattern = "(?i)^[^@\\s]+@(student\\.)?dtu\\.dk$"
 
   smtp = var.smtp_user == "" ? null : {
-    host             = "smtp-relay.brevo.com"
-    port             = 587
+    host             = var.smtp_host
+    port             = var.smtp_port
     from             = var.smtp_from
     user             = var.smtp_user
     password_version = var.smtp_password_version

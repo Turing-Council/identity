@@ -76,6 +76,24 @@ done
 # --- test user ---
 uid=$(admin "$KC_URL/admin/realms/$REALM/users" -G --data-urlencode "email=$USER_EMAIL" -d exact=true | jq -r '.[0].id // empty')
 [ -n "$uid" ] && admin -X DELETE "$KC_URL/admin/realms/$REALM/users/$uid"
+
+# --- email-first sign-up wiring (ADR-002; the flows themselves run in e2e/ with Playwright) ---
+A="$KC_URL/admin/realms/$REALM"
+check "sign-up: registration flow is tc-registration" "$(admin "$A" | jq -r .registrationFlow)" tc-registration
+check "sign-up: the provider's step is the flow's only execution" \
+  "$(admin "$A/authentication/flows/tc-registration/executions" | jq -c '[.[] | "\(.requirement) \(.providerId)"]')" \
+  '["REQUIRED tc-signup-email-code"]'
+check "sign-up: required actions enabled" \
+  "$(admin "$A/authentication/required-actions" | jq -c '[.[] | select(.enabled and (.alias | IN("tc-app-opt-in", "tc-offer-passkey", "webauthn-register-passwordless"))) | .alias] | sort')" \
+  '["tc-app-opt-in","tc-offer-passkey","webauthn-register-passwordless"]'
+# The opt-in question only on council web apps: never on agent clients (ChatGPT, CIMD-created Claude).
+council_app() { admin "$A/clients" -G --data-urlencode "clientId=$1" | jq -r '.[0].attributes["tc.council-app"] // "unset"'; }
+check "opt-in: dtu-compass-web is a council app" "$(council_app dtu-compass-web)" true
+check "opt-in: chatgpt is not" "$(council_app dtu-compass-chatgpt)" unset
+check "opt-in: claude (CIMD) is not" "$(council_app "$CLAUDE_ID")" unset
+check "profile: tc.apps user-editable, tc.passkey-offered admin-only" \
+  "$(admin "$A/users/profile" | jq -c '[.attributes[] | select(.name | startswith("tc.")) | [.name, .permissions.edit]]')" \
+  '[["tc.apps",["admin","user"]],["tc.passkey-offered",["admin"]]]'
 admin -o /dev/null "$KC_URL/admin/realms/$REALM/users" -d "$(jq -n --arg e "$USER_EMAIL" --arg p "$USER_PASSWORD" \
   '{username:$e,email:$e,emailVerified:true,enabled:true,firstName:"Mcp",lastName:"Test",
     credentials:[{type:"password",value:$p,temporary:false}]}')"
@@ -201,6 +219,24 @@ created=$(admin "$KC_URL/admin/realms/$REALM/clients" -G --data-urlencode "clien
 check "CIMD client is public with consent required" "$created" '{"consentRequired":true,"publicClient":true}'
 
 admin -X DELETE "$KC_URL/admin/realms/$REALM/users/$uid"
+
+# --- email-first sign-up wiring (ADR-002; the flows themselves run in e2e/ with Playwright) ---
+A="$KC_URL/admin/realms/$REALM"
+check "sign-up: registration flow is tc-registration" "$(admin "$A" | jq -r .registrationFlow)" tc-registration
+check "sign-up: the provider's step is the flow's only execution" \
+  "$(admin "$A/authentication/flows/tc-registration/executions" | jq -c '[.[] | "\(.requirement) \(.providerId)"]')" \
+  '["REQUIRED tc-signup-email-code"]'
+check "sign-up: required actions enabled" \
+  "$(admin "$A/authentication/required-actions" | jq -c '[.[] | select(.enabled and (.alias | IN("tc-app-opt-in", "tc-offer-passkey", "webauthn-register-passwordless"))) | .alias] | sort')" \
+  '["tc-app-opt-in","tc-offer-passkey","webauthn-register-passwordless"]'
+# The opt-in question only on council web apps: never on agent clients (ChatGPT, CIMD-created Claude).
+council_app() { admin "$A/clients" -G --data-urlencode "clientId=$1" | jq -r '.[0].attributes["tc.council-app"] // "unset"'; }
+check "opt-in: dtu-compass-web is a council app" "$(council_app dtu-compass-web)" true
+check "opt-in: chatgpt is not" "$(council_app dtu-compass-chatgpt)" unset
+check "opt-in: claude (CIMD) is not" "$(council_app "$CLAUDE_ID")" unset
+check "profile: tc.apps user-editable, tc.passkey-offered admin-only" \
+  "$(admin "$A/users/profile" | jq -c '[.attributes[] | select(.name | startswith("tc.")) | [.name, .permissions.edit]]')" \
+  '[["tc.apps",["admin","user"]],["tc.passkey-offered",["admin"]]]'
 
 # --- Microsoft broker (test realm; CI turns it on with fake ids): every Microsoft sign-in runs the
 # browser flow's OTP subflows, so admins can't skip OTP. Structure only: CI can't sign in to Microsoft.
