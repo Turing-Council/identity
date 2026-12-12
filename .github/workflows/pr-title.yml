@@ -1,9 +1,9 @@
-# Generic PR title check: any scope is allowed. Copy it into a repo (repo-template has it) and
-# scripts/apply-repo-settings.sh makes it a required check there.
+# Generic PR title check: any scope is allowed. `pull_request`, not `pull_request_target`: GitHub
+# blocks the latter on public repos by default, and a title check needs no base-repo permissions.
 name: PR Title Check
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:

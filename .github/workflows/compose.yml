@@ -50,7 +50,21 @@ jobs:
           curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:18080/admin/serverinfo \
             | jq -e '([.features[] | select(.enabled) | .name] | contains(["CIMD", "RESOURCE_INDICATORS"]))
                 and ([.themes.login[].name] | index("turing-council"))
-                and ([.themes.email[].name] | index("turing-council"))'
+                and ([.themes.email[].name] | index("turing-council"))
+                and ([.themes.account[].name] | index("turing-council"))'
+
+      - name: Account theme renders with the council favicon
+        run: |
+          token=$(curl -fsS http://127.0.0.1:18080/realms/master/protocol/openid-connect/token \
+            -d grant_type=client_credentials -d client_id="$KC_BOOTSTRAP_ADMIN_CLIENT_ID" \
+            --data-urlencode client_secret="$KC_BOOTSTRAP_ADMIN_CLIENT_SECRET" | jq -er .access_token)
+          echo "::add-mask::$token"
+          # Throwaway CI master realm only; production realms get the theme from OpenTofu.
+          curl -fsS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"accountTheme":"turing-council"}' http://127.0.0.1:18080/admin/realms/master
+          icon=$(curl -fsS http://127.0.0.1:18080/realms/master/account/ | grep -o '/resources/[^"]*/account/turing-council/favicon.svg' | head -1)
+          test -n "$icon"
+          curl -fsS "http://127.0.0.1:18080$icon" | grep -q 'Turing Council'
 
       - name: Logs
         if: failure()
