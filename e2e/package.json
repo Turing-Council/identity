@@ -1,0 +1,11 @@
+{
+    "name": "identity-e2e",
+    "private": true,
+    "description": "End-to-end tests of the email-first sign-up (ADR-002 §6), run in CI against the ephemeral Keycloak and Mailpit.",
+    "scripts": {
+        "test": "playwright test"
+    },
+    "devDependencies": {
+        "@playwright/test": "1.66.0"
+    }
+}

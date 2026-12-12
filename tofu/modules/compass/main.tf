@@ -54,6 +54,11 @@ resource "keycloak_openid_client" "web" {
   valid_redirect_uris             = [for b in local.web_bases : "${b}/api/auth/callback"]
   valid_post_logout_redirect_uris = [for b in local.web_bases : "${b}/"]
   frontchannel_logout_enabled     = false # RP-initiated logout only
+  # ADR-002 §4: a council web app, so tc-app-opt-in asks students who kept their account to other
+  # apps. Never on agent or MCP clients.
+  extra_config = {
+    "tc.council-app" = "true"
+  }
 }
 
 resource "keycloak_client_scope_assignments" "web" {

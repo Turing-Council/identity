@@ -1,0 +1,39 @@
+# Builds and tests the sign-up provider jar (ADR-002) against the Keycloak SPI pinned in its pom.
+name: Provider
+
+on:
+  pull_request:
+    paths: ["providers/**", "Dockerfile", ".github/workflows/provider.yml"]
+  push:
+    branches: [main]
+    paths: ["providers/**", "Dockerfile", ".github/workflows/provider.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  tc-signup:
+    name: tc-signup mvn verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: providers/tc-signup
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: providers/tc-signup/pom.xml
+      - name: The pom's Keycloak SPI is the image's Keycloak
+        working-directory: .
+        run: |
+          pom=$(grep -oP '<keycloak.version>\K[^<]+' providers/tc-signup/pom.xml)
+          img=$(grep -oP '^FROM quay\.io/keycloak/keycloak:\K\S+' Dockerfile)
+          echo "pom $pom, Dockerfile $img"
+          test -n "$pom" && test "$pom" = "$img"
+      - run: mvn -B verify

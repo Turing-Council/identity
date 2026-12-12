@@ -76,6 +76,7 @@ html.login-pf,
     color: var(--tc-white);
     font-weight: 600;
     letter-spacing: -0.01em;
+    text-wrap: balance;
 }
 
 .login-pf-page label,
@@ -160,13 +161,19 @@ html.login-pf,
     color: var(--tc-white);
 }
 
-/* Password field + show/hide button read as one rounded control. */
+/* Password field + show/hide button read as one rounded control. PF4 paints the group white and
+   pads the button 2px taller than the input: both showed as a white strip. */
+.pf-c-input-group {
+    background: transparent;
+}
+
 .pf-c-input-group .pf-c-form-control {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
 }
 
-.pf-c-button.pf-m-control {
+.pf-c-input-group .pf-c-button.pf-m-control {
+    padding-block: 0;
     --pf-c-button--m-control--BackgroundColor: var(--tc-navy);
     --pf-c-button--m-control--Color: var(--tc-lilac);
     background: var(--tc-navy);
@@ -176,8 +183,52 @@ html.login-pf,
     border-radius: 0 6px 6px 0;
 }
 
-.pf-c-button.pf-m-control::after {
+.pf-c-input-group .pf-c-button.pf-m-control::after {
     border: 0;
+}
+
+/* Social sign-in ("Microsoft") is also pf-m-control in Keycloak's markup: an outline pill like
+   the other secondary buttons, not underlined. */
+.login-pf-page .pf-c-button.kc-social-item {
+    background: transparent;
+    color: var(--tc-white);
+    border: 1px solid var(--tc-white);
+    border-radius: 999px;
+    text-decoration: none;
+}
+
+.login-pf-page .pf-c-button.kc-social-item:hover,
+.login-pf-page .pf-c-button.kc-social-item:focus {
+    background: transparent;
+    border-color: var(--tc-lilac);
+    color: var(--tc-white);
+}
+
+.login-pf-page .pf-c-button.kc-social-item::after {
+    border: 0;
+}
+
+/* "Or sign in with" sits on the divider line, with room above it after the passkey button. */
+#kc-social-providers {
+    margin-top: 2rem;
+}
+
+#kc-social-providers hr {
+    display: none;
+}
+
+#kc-social-providers h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0;
+}
+
+#kc-social-providers h2::before,
+#kc-social-providers h2::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--tc-lilac);
 }
 
 .login-pf a,
@@ -226,6 +277,53 @@ input[type="radio"] {
 #input-error,
 .kc-feedback-text.pf-m-error {
     color: var(--tc-error);
+}
+
+/* Sign-up pages (pages/Signup.tsx): link-style buttons ("Resend code", "Change it"), checkboxes
+   with their label on one line, hints in lilac, buttons stacked with a gap. */
+.tc-link-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.tc-link-button {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--tc-lilac);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.tc-link-button:hover {
+    color: var(--tc-white);
+}
+
+.tc-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    font-weight: 400;
+}
+
+.tc-hint {
+    display: block;
+    color: var(--tc-lilac);
+    font-size: 0.875em;
+}
+
+.tc-passkey-skip {
+    margin-top: 1rem;
+    text-align: center;
+}
+
+form[id^="tc-"] .pf-c-button + .pf-c-button {
+    margin-top: 0.75rem;
 }
 
 /* Language menu on navy. */

@@ -8,6 +8,9 @@ on:
       - "Dockerfile"
       - "theme/**"
       - "themes/**"
+      - "providers/**"
+      - "e2e/**"
+      - "compose.ci.yml"
 
 permissions:
   contents: read
@@ -27,7 +30,7 @@ jobs:
   ephemeral:
     name: Apply to an ephemeral Keycloak
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # Throwaway values for the throwaway Keycloak; no repository or environment secrets here.
     env:
       KEYCLOAK_CLIENT_ID: ci-bootstrap
@@ -39,6 +42,13 @@ jobs:
       TF_VAR_microsoft_tenant_id: 00000000-0000-0000-0000-000000000000
       TF_VAR_microsoft_test_client_id: 00000000-0000-0000-0000-000000000001
       TF_VAR_microsoft_test_client_secret: ci-throwaway-secret
+      # Both realms send mail to Mailpit (compose.ci.yml), so the sign-up e2e can read the codes.
+      TF_VAR_smtp_host: mailpit
+      TF_VAR_smtp_port: 1025
+      TF_VAR_smtp_starttls: false
+      TF_VAR_smtp_user: ci
+      TF_VAR_smtp_from: noreply@turingcouncil.com
+      TF_VAR_smtp_password: ci-throwaway-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,11 +69,20 @@ jobs:
       # Our image (Dockerfile: both themes and the features), so the realms' theme exists.
       - name: Build our Keycloak image
         run: docker build -t kc "$GITHUB_WORKSPACE"
+      # Only Mailpit from the compose files; the variables just satisfy compose.yml's required ones.
+      - name: Start Mailpit
+        env:
+          EDGE_NETWORK: unused-in-ci
+          KC_DB_PASSWORD: unused
+          KC_BOOTSTRAP_ADMIN_CLIENT_ID: unused
+          KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: unused
+        run: docker compose -f ../compose.yml -f ../compose.ci.yml up -d --wait mailpit
       # A step, not a service container: services cannot pass the start-dev command.
       # start-dev re-builds the server, so KC_DB=dev-file overrides the image's baked-in postgres.
+      # On the compose network, so the realms' SMTP host `mailpit` resolves.
       - name: Start Keycloak
         run: |
-          docker run -d --name keycloak -p 8080:8080 -p 9000:9000 \
+          docker run -d --name keycloak --network identity_default -p 8080:8080 -p 9000:9000 \
             -e KC_BOOTSTRAP_ADMIN_CLIENT_ID="$KEYCLOAK_CLIENT_ID" \
             -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET="$KEYCLOAK_CLIENT_SECRET" \
             -e KC_DB=dev-file \
@@ -86,6 +105,27 @@ jobs:
           KC_URL: http://localhost:8080
           REALM: turing-council-test
         run: scripts/contract-live.sh
+      # ADR-002 §6: sign-up by code and by link, limits, opt-in, passkey offer, confirm-link CSRF.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Sign-up end to end (Playwright, Chromium)
+        working-directory: e2e
+        env:
+          KC_URL: http://localhost:8080
+          MAILPIT_URL: http://127.0.0.1:18025
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
+          npx playwright test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-traces
+          path: e2e/test-results/
+          retention-days: 7
       - name: Keycloak logs
         if: failure()
         run: docker logs keycloak | tail -200
