@@ -182,9 +182,8 @@ The council look for the sign-in pages and emails lives in
 
 `compose.yml` mounts the folder read-only into the container. Dokploy deploys the compose from a
 clone of this repo, so the relative path `./themes/turing-council` resolves inside that clone.
-Both realms select it in OpenTofu (`login_theme`, `email_theme` in
-[`tofu/modules/realm/main.tf`](../tofu/modules/realm/main.tf)); the account console keeps
-Keycloak's default. OpenTofu refuses a theme name the server doesn't list (`theme ... does not exist on the
+Both realms select it in OpenTofu (`login_theme`, `email_theme`, `account_theme` in
+[`tofu/modules/realm/main.tf`](../tofu/modules/realm/main.tf)). OpenTofu refuses a theme name the server doesn't list (`theme ... does not exist on the
 server`), so `tofu-apply` stays red until the theme is deployed. Deploy theme files first, check
 `/admin/serverinfo` lists the theme, then merge the realm change that names it.
 
