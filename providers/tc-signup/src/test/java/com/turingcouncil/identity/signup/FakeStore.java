@@ -5,7 +5,12 @@ import java.util.Map;
 
 import org.keycloak.models.SingleUseObjectProvider;
 
-/** In-memory SingleUseObjectProvider whose TTLs follow a hand-moved clock (seconds). */
+/**
+ * In-memory SingleUseObjectProvider whose TTLs follow a hand-moved clock (seconds). Matches what
+ * the guard relies on in Keycloak's Infinispan store: put overwrites value and lifespan,
+ * putIfAbsent is atomic and stores an empty map, get returns null once the lifespan is over, and
+ * the lifespan must be positive. Not modelled: cluster replication and transactions.
+ */
 class FakeStore implements SingleUseObjectProvider {
 
     long now = 1_000_000;
@@ -23,6 +28,7 @@ class FakeStore implements SingleUseObjectProvider {
 
     @Override
     public void put(String key, long lifespanSeconds, Map<String, String> notes) {
+        if (lifespanSeconds <= 0) throw new IllegalArgumentException("lifespan must be positive");
         values.put(key, new HashMap<>(notes));
         expires.put(key, now + lifespanSeconds);
     }

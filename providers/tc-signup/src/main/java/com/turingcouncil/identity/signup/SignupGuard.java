@@ -141,8 +141,8 @@ public final class SignupGuard {
         }
         String typed = code == null ? "" : code.replaceAll("\\s", "");
         if (MessageDigest.isEqual(typed.getBytes(StandardCharsets.UTF_8), a.get("code").getBytes(StandardCharsets.UTF_8))) {
-            store.putIfAbsent(usedKey(attemptId), LINK_TTL); // confirmed by code: the link is spent
-            return Check.OK;
+            // Spend the link; if the link already claimed it, the link wins and the code can't also confirm.
+            return store.putIfAbsent(usedKey(attemptId), LINK_TTL) ? Check.OK : Check.CLOSED;
         }
         return slot >= MAX_TRIES ? Check.TOO_MANY : Check.WRONG;
     }
@@ -165,6 +165,12 @@ public final class SignupGuard {
         long ttl = num(a, "codeExp") - CODE_TTL + LINK_TTL - now.getAsLong(); // LINK_TTL from its last email
         store.put(attemptKey(a.get("email")), Math.max(1, ttl), next);
         return new LinkResult(Link.CONFIRMED, a.get("email"), a.get("clientId"), a.get("redirectUri"));
+    }
+
+    /** The address a link's attempt was sent to (for the confirm page), or null if it's gone. */
+    public String emailOf(String attemptId) {
+        Map<String, String> ptr = attemptId == null ? null : store.get(linkKey(attemptId));
+        return ptr == null ? null : ptr.get("email");
     }
 
     /** Sign-up done: drop the attempt and burn its link, so a later click says "already used". */

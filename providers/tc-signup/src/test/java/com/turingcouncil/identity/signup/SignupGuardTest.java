@@ -147,6 +147,18 @@ class SignupGuardTest {
     }
 
     @Test
+    void codeAndLinkCannotBothConfirm() {
+        String code = send("a@dtu.dk", "a1");
+        // The link's POST has claimed the attempt but not yet closed it: the right code still loses.
+        assertTrue(store.putIfAbsent("tc-signup:used:a1", SignupGuard.LINK_TTL));
+        assertEquals(Check.CLOSED, guard.checkCode("a@dtu.dk", "a1", code));
+        // And the other way round: once the code confirmed, the link is spent.
+        String other = send("b@dtu.dk", "b1");
+        assertEquals(Check.OK, guard.checkCode("b@dtu.dk", "b1", other));
+        assertEquals(Link.ALREADY_USED, guard.consumeLink("b1").outcome());
+    }
+
+    @Test
     void linkRefusedForUnknownExpiredReplacedOrFinishedAttempts() {
         assertEquals(Link.EXPIRED, guard.consumeLink("never-sent").outcome());
         assertEquals(Link.ALREADY_USED, guard.consumeLink(null).outcome());
