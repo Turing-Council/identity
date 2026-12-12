@@ -81,9 +81,17 @@ admin -o /dev/null "$KC_URL/admin/realms/$REALM/users" -d "$(jq -n --arg e "$USE
     credentials:[{type:"password",value:$p,temporary:false}]}')"
 uid=$(admin "$KC_URL/admin/realms/$REALM/users" -G --data-urlencode "email=$USER_EMAIL" -d exact=true | jq -r '.[0].id')
 
-form_action() { # the consent form's action is relative
-  local a
+# The React theme (theme/) renders in the browser: the raw page holds kcContext, not the form markup.
+# Its URLs are JS strings: `&` stays raw, but a leading `/` comes as `\/` (FreeMarker ?js_string).
+page_is() { grep -q "kcContext.pageId = \"$1\"" "$work/page"; }
+
+form_action() { # the page's first form; the consent form's action is relative
+  local a key=loginAction
   a=$(grep -o 'action="[^"]*"' "$work/page" | head -1 | sed 's/^action="//;s/"$//;s/&amp;/\&/g')
+  if [ -z "$a" ]; then
+    page_is login-oauth-grant.ftl && key=oauthAction
+    a=$(sed -n "s/.*\"$key\": \"\([^\"]*\)\".*/\1/p" "$work/page" | head -1 | sed 's|\\/|/|g')
+  fi
   [[ "$a" == /* ]] && a="$KC_URL$a"
   echo "$a"
 }
@@ -127,7 +135,7 @@ signin() {
   while [ "${out%% *}" = 302 ] && [[ "${out#* }" == "$KC_URL"* ]]; do
     out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' "${out#* }")
   done
-  if grep -q 'name="accept"' "$work/page"; then
+  if grep -q 'name="accept"' "$work/page" || page_is login-oauth-grant.ftl; then
     consent=yes
     out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' -d accept=Yes "$(form_action)")
   else

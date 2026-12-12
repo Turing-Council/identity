@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!theme/
+!themes/
+theme/node_modules/
+theme/dist/
+theme/dist_keycloak/
