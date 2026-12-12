@@ -129,6 +129,12 @@ address**, with a TTL, so opening new sessions doesn't reset them):
   - email matches an old never-verified account without a password: that account is replaced;
   - new email: "About you" without the password field (name prefilled from Microsoft, editable),
     with the all-apps checkbox.
+  - *Implemented* by the provider's `tc-idp-link-verified` step, first in `microsoft-first-login`
+    and before "About you", so it uses the email as Microsoft returned it, never an edited one;
+    it acts only for IdP aliases in its allow-list (`microsoft`) and emails matching the realm's
+    DTU pattern (a B2B guest in DTU's tenant keeps its own address). Any other existing account
+    (unverified, with a password) still links by typing that password once; there the email can be
+    edited in "About you", a limit Keycloak's default flow shares.
 - **Post-broker-login flow:** the same conditional-role OTP subflow as the browser flow, so a
   holder of `admin` / `realm-admin` can't skip OTP by signing in with Microsoft. Tested in CI with
   a mock IdP.

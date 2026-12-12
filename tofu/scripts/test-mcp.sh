@@ -237,6 +237,9 @@ otp_shape() { # FLOW_ALIAS SKIP -> JSON list of [level, requirement, step, role-
 if ms=$(admin "$T/identity-provider/instances/microsoft" 2>/dev/null); then
   check "microsoft: first-login flow" "$(jq -r .firstBrokerLoginFlowAlias <<<"$ms")" microsoft-first-login
   check "microsoft: post-login flow" "$(jq -r .postBrokerLoginFlowAlias <<<"$ms")" microsoft-post-login
+  check "microsoft: first login links verified accounts before \"About you\"" \
+    "$(admin "$T/authentication/flows/microsoft-first-login/executions" | jq -c '[.[] | select(.level == 0) | "\(.requirement) \(if .authenticationFlow then .displayName else .providerId end)"]')" \
+    '["ALTERNATIVE tc-idp-link-verified","ALTERNATIVE microsoft-first-login create"]'
   check "microsoft: prompt not fixed (the client's prompt=login reaches Microsoft)" "$(jq -r '.config.prompt // ""' <<<"$ms")" ""
   browser=$(otp_shape "browser-admin-otp forms" 1) # after the password form
   post=$(otp_shape microsoft-post-login 1)         # after allow-access

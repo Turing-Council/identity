@@ -13,6 +13,7 @@ mvn -B verify   # compile + unit tests; jar in target/tc-signup-<version>.jar
 |---|---|---|
 | `tc-signup-email-code` | Authenticator (put it alone, REQUIRED, in the registration flow) | Email → code or link → "About you" → creates the user, email verified |
 | `tc-signup` | Realm resource, `/realms/{realm}/tc-signup/confirm` | The link in the email: signed (realm HMAC key), attempt id only, single use, 1 h. GET only shows "Continue only if it was you"; the POST continues sign-up in the browser that posted |
+| `tc-idp-link-verified` | Authenticator (first broker login, ALTERNATIVE, before review profile) | For an IdP in `idpAliases` (config, default `microsoft`) with trusted email, and only when the IdP's email matches `emailPattern` (config, the realm's DTU pattern; empty = never acts, so a B2B guest in DTU's tenant with an outside address falls through): links the enabled account whose email equals the IdP's and is verified; deletes an enabled never-verified account with no credential or linked IdP and falls through so it is created fresh; otherwise falls through. Disabled accounts are never linked or deleted. Events: `IDENTITY_PROVIDER_FIRST_LOGIN` / `DELETE_ACCOUNT` with detail `tc_idp_link` |
 | `tc-app-opt-in` | Required action | "Use your Turing Council account in {app}?" when `tc.apps` is set and lacks the client; only for clients with `tc.council-app = true` |
 | `tc-offer-passkey` | Required action | "Add a passkey?" once after sign-up; "Add passkey" hands over to `webauthn-register-passwordless` |
 
@@ -72,7 +73,10 @@ Emails are in the email theme (`themes/turing-council/email`): `tc-signup-code.f
 `code`, `link`, `codeMinutes`, `linkMinutes`) and `tc-signup-registered.ftl` (`signInLink`),
 sent instead of a code when the address already has an account, so the page reveals nothing.
 An old account that was never verified and has no credential or linked identity provider counts
-as not registered; it is deleted when the new sign-up completes.
+as not registered; it is deleted when the new sign-up completes. A first Microsoft sign-in with that
+address deletes it earlier: before "About you" is shown, so it is gone even if the student then
+abandons the form. That includes an account an admin created as an invitation (enabled, email not
+verified) whose owner hasn't set a password yet.
 
 ## Wiring
 

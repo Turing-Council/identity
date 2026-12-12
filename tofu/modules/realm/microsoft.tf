@@ -4,28 +4,55 @@ locals {
   microsoft_otps = var.microsoft == null ? {} : local.otp_subflows
 }
 
-# --- First sign-in with Microsoft ---
-# New email: "About you" (review profile, no password field), then the account is created.
-# Email of an existing account: the student proves it with that account's password, then it is linked.
-# TODO(ADR-002 phase 3 provider): the ADR wants an automatic link when the existing account has
-# emailVerified = true, and replacing a never-verified account without a password. No built-in
-# authenticator can test the existing account's emailVerified (idp-auto-link only checks that the
-# IdP's email is trusted, and conditional-user-attribute can't see emailVerified), and auto-linking
-# an unverified account would hand it to whoever pre-registered the address with their own password.
-# Known limit (Keycloak's default flow has it too): someone who knows an account's password can edit
-# the email in "About you" and link their own DTU Microsoft account to it; the link survives a
-# password reset. Admins still need OTP. The provider should link only when the Microsoft email
-# equals the account's email.
+# --- First sign-in with Microsoft: two alternatives, the first that succeeds wins ---
+# 1. tc-idp-link-verified (our provider), before "About you" so it sees the email as Microsoft
+#    returned it: an account with that email and emailVerified = true is linked; a never-verified one
+#    with no password or linked IdP is deleted and falls through to 2 (fresh account); else falls through.
+# 2. "About you" (review profile, no password field), then create the account, or, if an account
+#    with that email exists (not verified, but with a password), ask its password once to link it.
+# Known limit of 2 (Keycloak's default flow has it too): someone who knows an account's password can
+# change the email in "About you" and link their own DTU Microsoft account to that account; the link
+# survives a password reset. Admins still need OTP. Step 1 never sees an edited email.
 resource "keycloak_authentication_flow" "microsoft_first" {
   for_each = local.microsoft
   realm_id = keycloak_realm.this.id
   alias    = "microsoft-first-login"
 }
 
-resource "keycloak_authentication_execution" "microsoft_review" {
+resource "keycloak_authentication_execution" "microsoft_link_verified" {
   for_each          = local.microsoft
   realm_id          = keycloak_realm.this.id
   parent_flow_alias = keycloak_authentication_flow.microsoft_first[each.key].alias
+  authenticator     = "tc-idp-link-verified"
+  requirement       = "ALTERNATIVE" # success ends the flow; attempted() moves on to "About you"
+  priority          = 10
+}
+
+resource "keycloak_authentication_execution_config" "microsoft_link_verified" {
+  for_each     = local.microsoft
+  realm_id     = keycloak_realm.this.id
+  execution_id = keycloak_authentication_execution.microsoft_link_verified[each.key].id
+  alias        = "microsoft-link-verified"
+  config = {
+    idpAliases = "microsoft" # only DTU's tenant; another IdP added later never auto-links
+    # A B2B guest in DTU's tenant keeps its own address: only DTU addresses link or replace.
+    emailPattern = var.email_pattern
+  }
+}
+
+resource "keycloak_authentication_subflow" "microsoft_create" {
+  for_each          = local.microsoft
+  realm_id          = keycloak_realm.this.id
+  parent_flow_alias = keycloak_authentication_flow.microsoft_first[each.key].alias
+  alias             = "microsoft-first-login create"
+  requirement       = "ALTERNATIVE"
+  priority          = 20
+}
+
+resource "keycloak_authentication_execution" "microsoft_review" {
+  for_each          = local.microsoft
+  realm_id          = keycloak_realm.this.id
+  parent_flow_alias = keycloak_authentication_subflow.microsoft_create[each.key].alias
   authenticator     = "idp-review-profile"
   requirement       = "REQUIRED"
   priority          = 10
@@ -45,7 +72,7 @@ resource "keycloak_authentication_execution_config" "microsoft_review" {
 resource "keycloak_authentication_subflow" "microsoft_create_or_link" {
   for_each          = local.microsoft
   realm_id          = keycloak_realm.this.id
-  parent_flow_alias = keycloak_authentication_flow.microsoft_first[each.key].alias
+  parent_flow_alias = keycloak_authentication_subflow.microsoft_create[each.key].alias
   alias             = "microsoft-first-login create or link"
   requirement       = "REQUIRED"
   priority          = 20
@@ -164,6 +191,7 @@ resource "keycloak_oidc_microsoft_identity_provider" "this" {
 
   # Enable sign-in only once both flows are complete.
   depends_on = [
+    keycloak_authentication_execution_config.microsoft_link_verified,
     keycloak_authentication_execution_config.microsoft_review,
     keycloak_authentication_execution.microsoft_create,
     keycloak_authentication_execution.microsoft_link,

@@ -1,1 +1,2 @@
 com.turingcouncil.identity.signup.EmailCodeAuthenticator
+com.turingcouncil.identity.signup.IdpLinkVerifiedAuthenticator
