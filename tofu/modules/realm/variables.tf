@@ -18,6 +18,7 @@ variable "smtp" {
   type = object({
     host             = string
     port             = number
+    starttls         = bool
     from             = string
     user             = string
     password_version = string
@@ -58,4 +59,10 @@ variable "microsoft_client_secret" {
   type        = string
   default     = null
   sensitive   = true
+}
+
+variable "signup_daily_cap" {
+  description = "Sign-up emails (code or \"already registered\") per realm per UTC day; above it sign-up shows \"busy\"."
+  type        = number
+  default     = 300
 }

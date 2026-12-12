@@ -6,3 +6,18 @@ services:
     ports:
       - "127.0.0.1:18080:8080"
       - "127.0.0.1:19000:9000"
+
+  # Catches every email the CI realms send (sign-up codes and links, ADR-002 §6). SMTP on
+  # mailpit:1025 inside the compose network, the API and web UI on 127.0.0.1:18025.
+  mailpit:
+    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true" # the realm's SMTP login is a throwaway one
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true" # no TLS in CI
+    ports:
+      - "127.0.0.1:18025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 15

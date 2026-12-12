@@ -170,10 +170,11 @@ Keycloakify's pages from the data Keycloak hands them, so a changed page can bre
 The council look for the sign-in pages, the account console and emails, all named `turing-council`:
 
 - **Login: [`theme/`](../theme/)**, a Vite + React + [Keycloakify](https://docs.keycloakify.dev)
-  project (ADR-002). Today it is Keycloakify's default pages restyled
-  (`src/login/turing-council.css`: navy, white, lilac), the logo and favicon, self-hosted Poppins
+  project (ADR-002). Keycloakify's default pages restyled
+  (`src/login/turing-council.css`: navy, white, lilac), our sign-up pages
+  (`src/login/pages/Signup.tsx`, for the provider in `providers/tc-signup`), the logo and favicon, self-hosted Poppins
   (OFL, licence next to the fonts; no Google Fonts, so no third-party request) and a few message
-  overrides (`src/login/i18n.ts`: sentence case, "DTU email"). `npm run build-keycloak-theme`
+  overrides (`src/login/i18n.ts`: sentence case, "DTU email", the sign-up copy). `npm run build-keycloak-theme`
   (needs Node and Maven) builds `dist_keycloak/turing-council-theme.jar`; the `Dockerfile` does the
   same and puts the jar in `providers/`. The pages render in the browser from `kcContext`, so a
   curl of a login page shows `kcContext.pageId = "login.ftl"` and the form's URL as
@@ -207,13 +208,63 @@ To change it:
    `npx keycloakify start-keycloak` to run them in a real Keycloak. Emails: build the image and run
    it locally (`docker compose -f compose.yml -f compose.ci.yml up --build`, secrets as in
    `.github/workflows/compose.yml`), apply `tofu/` to it as in
-   [tofu/README.md](../tofu/README.md#run-locally) and point the realm's SMTP settings at a local
-   mail catcher.
+   [tofu/README.md](../tofu/README.md#run-locally) with `TF_VAR_smtp_host=mailpit`,
+   `TF_VAR_smtp_port=1025`, `TF_VAR_smtp_starttls=false` and throwaway `TF_VAR_smtp_user`/`_from`/`_password`, and read the mails
+   in Mailpit on `http://127.0.0.1:18025`.
 2. Open a PR. CI builds the image, boots it, checks that Keycloak lists all three themes and that the
    login page renders through the theme.
 3. After the merge: Dokploy → `keycloak` → **Deploy**. The theme is in the image, so the Deploy
    rebuilds and restarts Keycloak. Sign-in is down for the minute or two Keycloak takes to start;
    pick a quiet time. Then open the login page and sign in.
+
+## Sign-up (ADR-002)
+
+Email-first sign-up, the per-app opt-in and the passkey offer need three pieces that ship together:
+the provider jar ([`providers/tc-signup`](../providers/tc-signup/)) and the React pages for it
+(`theme/`), both in our image, and the realm wiring in `tofu/modules/realm` (`tc-registration`
+flow, the required actions `tc-app-opt-in`, `tc-offer-passkey` and `webauthn-register-passwordless`,
+the `tc.apps` / `tc.passkey-offered` profile attributes) plus `tc.council-app = true` on every
+council web client (today `dtu-compass-web`, in `tofu/modules/compass`).
+
+**Deploy the image before the realm.** The realm names an authenticator and required actions
+that only exist once Keycloak runs the new image; an apply before that fails on them. That failure
+changes nothing students see: the flow is only bound once its step exists, so the old sign-up
+stays. A merge to `main` changes both, so:
+
+1. Merge the PR. `tofu-apply` runs and fails on `tc-signup-email-code` (or waits for approval in
+   `identity-prod`: don't approve yet). The parts that don't need the image still apply, so from
+   then on the account console shows an empty "Apps using this account" field before the feature
+   exists. Harmless, but do steps 2 and 3 straight away.
+2. Dokploy → `keycloak` → **Deploy** (rebuilds the image with the jar; a minute or two of
+   downtime). Check `/admin/serverinfo` (admin console → **Provider info**) lists
+   `tc-signup-email-code`.
+3. GitHub → Actions → `tofu-apply` → **Re-run** (or approve it). It must end green.
+4. Create an account with a DTU address you own (code and link) on `turing-council-test` and
+   sign in to the test Compass, then the same on `turing-council`. One `tofu-apply` changes both
+   realms at once, so the test realm is no canary here: production already has the new sign-up
+   when you test. CI's e2e run is the pre-merge check.
+
+Sign-up emails go through Brevo like every other realm mail. Limits are in the provider README;
+the daily cap is the realm module's `signup_daily_cap` (300). Alert on the log line
+`TC-SIGNUP-DAILY-CAP`.
+
+**Rollback** takes two PRs. The keycloak provider computes `registration_flow`, so a plain revert
+leaves `tc-registration` bound (removing the argument changes nothing) and then fails to delete
+the flow ("flow is used"). Not tested in CI; it follows from the provider's schema.
+
+1. A PR that sets `registration_flow = "registration"` (Keycloak's own flow) in
+   `keycloak_authentication_bindings.this` (`tofu/modules/realm/flows.tf`); merge it and let it
+   apply. In a hurry, rebind it by hand instead: admin console → the realm → **Authentication** →
+   `registration` → **Bind flow** → Registration flow, in both realms.
+2. Then revert this PR (keeping `registration_flow = "registration"`), and Deploy the old image
+   after its apply.
+
+Accounts created meanwhile are normal accounts and keep working.
+
+CI covers it end to end: `tofu-pr` boots the image with Mailpit (`compose.ci.yml`) as the realms'
+SMTP server and runs the Playwright tests in [`e2e/`](../e2e/) (sign-up by code and by link, already
+registered, wrong code ×5, opt-out then opt-in, passkey added and cancelled, a cross-site POST to
+the confirm link).
 
 ## Rollback
 

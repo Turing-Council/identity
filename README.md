@@ -7,10 +7,13 @@ and how to run it ([ADR-001](docs/decisions/001-keycloak-deployment.md)).
 | Path | What |
 |---|---|
 | [`compose.yml`](compose.yml) | Keycloak 26.8.2 + Postgres 18.7, as the Dokploy compose app `keycloak` (project `identity`) |
-| [`compose.ci.yml`](compose.ci.yml) | Override for CI and local runs: publishes the ports on loopback |
+| [`compose.ci.yml`](compose.ci.yml) | Override for CI and local runs: publishes the ports on loopback, adds Mailpit (catches the realms' mail) |
 | [`theme/`](theme/) | The council's login theme (Vite + React + Keycloakify), built into a jar ([runbook](docs/runbook.md#theme)) |
 | [`themes/turing-council/`](themes/turing-council/) | The council's email theme (FreeMarker) and account-console theme (favicon only) |
-| [`Dockerfile`](Dockerfile) | Our Keycloak image: upstream plus both themes and the build options |
+| [`providers/tc-signup/`](providers/tc-signup/) | Java provider: email-first sign-up, confirm link, per-app opt-in, passkey offer ([ADR-002](docs/decisions/), [runbook](docs/runbook.md#sign-up-adr-002)) |
+| [`Dockerfile`](Dockerfile) | Our Keycloak image: upstream plus the themes, the sign-up provider and the build options |
+| [`tofu/`](tofu/) | Both realms and their clients as code (OpenTofu) |
+| [`e2e/`](e2e/) | Playwright tests of the sign-up, run in CI against the ephemeral Keycloak and Mailpit |
 | [`scripts/bootstrap-secrets.sh`](scripts/bootstrap-secrets.sh) | One-time secret generation (human step S3) |
 | [`docs/runbook.md`](docs/runbook.md) | First deploy, Cloudflare Access, upgrade, rollback, restore and drill |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records |
