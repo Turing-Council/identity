@@ -57,7 +57,7 @@ jobs:
                 and ([.themes.login[].name] | index("turing-council"))
                 and ([.themes.email[].name] | index("turing-council"))'
 
-      - name: The React login theme renders (kcContext in the page, sign-in form action present)
+      - name: The React login theme renders (kcContext in the page, form action present, scripts served)
         run: |
           token=$(curl -fsS http://127.0.0.1:18080/realms/master/protocol/openid-connect/token \
             -d grant_type=client_credentials -d client_id="$KC_BOOTSTRAP_ADMIN_CLIENT_ID" \
@@ -73,6 +73,16 @@ jobs:
           grep -q 'kcContext.pageId = "login.ftl"' page.html
           grep -q 'kcContext.themeName = "turing-council"' page.html
           grep -q '"loginAction": "https://id.turingcouncil.com/realms/master/login-actions/' page.html
+          # Every script the page loads is served (a jar missing its JS/CSS bundle fails here).
+          base=$(grep -o '<base href="[^"]*"' page.html | sed 's/.*href="//;s/"$//')
+          srcs=$(grep -o '<script[^>]* src="[^"]*"' page.html | sed 's/.*src="//;s/"$//')
+          test -n "$srcs"
+          for src in $srcs; do
+            case "$src" in http*|/*) u=$src ;; *) u=$base${src#./} ;; esac
+            u=${u#https://id.turingcouncil.com}
+            echo "GET $u"
+            curl -fsS -o /dev/null "http://127.0.0.1:18080$u"
+          done
 
       - name: Logs
         if: failure()

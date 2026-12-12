@@ -5,6 +5,9 @@ on:
     paths:
       - "tofu/**"
       - ".github/workflows/tofu-*.yml"
+      - "Dockerfile"
+      - "theme/**"
+      - "themes/**"
 
 permissions:
   contents: read
@@ -14,7 +17,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KEYCLOAK_IMAGE: quay.io/keycloak/keycloak:26.8.2
   TOFU_VERSION: 1.13.11
 
 defaults:
@@ -49,15 +51,18 @@ jobs:
             echo "::error::provisioners or extra providers found"
             exit 1
           fi
+      # Our image (Dockerfile: both themes and the features), so the realms' theme exists.
+      - name: Build our Keycloak image
+        run: docker build -t kc "$GITHUB_WORKSPACE"
       # A step, not a service container: services cannot pass the start-dev command.
+      # start-dev re-builds the server, so KC_DB=dev-file overrides the image's baked-in postgres.
       - name: Start Keycloak
         run: |
           docker run -d --name keycloak -p 8080:8080 -p 9000:9000 \
-            -v "$GITHUB_WORKSPACE/themes/turing-council:/opt/keycloak/themes/turing-council:ro" \
             -e KC_BOOTSTRAP_ADMIN_CLIENT_ID="$KEYCLOAK_CLIENT_ID" \
             -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET="$KEYCLOAK_CLIENT_SECRET" \
-            -e KC_HEALTH_ENABLED=true \
-            "$KEYCLOAK_IMAGE" start-dev --features=cimd,resource-indicators
+            -e KC_DB=dev-file \
+            kc start-dev --features=cimd,resource-indicators
           timeout 180 sh -c 'until curl -sf http://localhost:9000/health/ready; do sleep 3; done'
       - name: Init with local state
         run: |
