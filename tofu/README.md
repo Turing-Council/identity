@@ -77,14 +77,16 @@ Off in a realm until `MICROSOFT_TENANT_ID` (DTU's tenant), its client id (`MICRO
 matching secret are set. The broker uses Keycloak's `microsoft` provider (scope `User.read`, email
 trusted, shown on the sign-in page) and two flows (`modules/realm/microsoft.tf`):
 
-- `microsoft-first-login`: review profile (no password), then create the account; if an account
-  with that email exists, its password is asked once to link it. Auto-linking verified accounts and
-  replacing never-verified ones needs our provider (phase 3): no built-in step can check an existing
-  account's `emailVerified`.
-  Known limit (Keycloak's default flow has it too): someone who knows an account's password can
-  change the email in "About you" and link their own DTU Microsoft account to that account; the
-  link survives a password reset. Admins still need OTP. The phase-3 provider should link only when
-  the Microsoft email equals the account's email.
+- `microsoft-first-login`: first our `tc-idp-link-verified` step, on the email exactly as Microsoft
+  returned it: an account with that email and `emailVerified = true` is linked with no password
+  asked (safe only because the broker is locked to DTU's tenant); a never-verified account with no
+  password or linked IdP is deleted and created fresh. Otherwise review profile (no password), then
+  create the account; if an account with that email exists (unverified, with a password), its
+  password is asked once to link it.
+  Known limit of that password step (Keycloak's default flow has it too): someone who knows an
+  account's password can change the email in "About you" and link their own DTU Microsoft account
+  to that account; the link survives a password reset. Admins still need OTP. The auto-link step
+  runs before "About you", so it never uses an edited email.
 - `microsoft-post-login`: the browser flow's OTP subflows, so `admin` holders can't skip OTP via
   Microsoft. `scripts/test-mcp.sh` checks they match (CI turns the broker on in the test realm with
   fake ids).

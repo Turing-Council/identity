@@ -13,6 +13,7 @@ mvn -B verify   # compile + unit tests; jar in target/tc-signup-<version>.jar
 |---|---|---|
 | `tc-signup-email-code` | Authenticator (put it alone, REQUIRED, in the registration flow) | Email → code or link → "About you" → creates the user, email verified |
 | `tc-signup` | Realm resource, `/realms/{realm}/tc-signup/confirm` | The link in the email: signed (realm HMAC key), attempt id only, single use, 1 h. GET only shows "Continue only if it was you"; the POST continues sign-up in the browser that posted |
+| `tc-idp-link-verified` | Authenticator (first broker login, ALTERNATIVE, before review profile) | For an IdP in `idpAliases` (config, default `microsoft`) with trusted email: links the account whose email equals the IdP's and is verified; deletes a never-verified account with no credential or linked IdP and falls through so it is created fresh; otherwise falls through. Events: `IDENTITY_PROVIDER_FIRST_LOGIN` / `DELETE_ACCOUNT` with detail `tc_idp_link` |
 | `tc-app-opt-in` | Required action | "Use your Turing Council account in {app}?" when `tc.apps` is set and lacks the client; only for clients with `tc.council-app = true` |
 | `tc-offer-passkey` | Required action | "Add a passkey?" once after sign-up; "Add passkey" hands over to `webauthn-register-passwordless` |
 

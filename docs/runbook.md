@@ -244,6 +244,12 @@ stays. A merge to `main` changes both, so:
    realms at once, so the test realm is no canary here: production already has the new sign-up
    when you test. CI's e2e run is the pre-merge check.
 
+The same order holds whenever the provider gains a step the realm names, such as
+`tc-idp-link-verified` in `microsoft-first-login` (realms with Microsoft sign-in only): Deploy the
+image, check **Provider info** lists it, then re-run `tofu-apply`. Linking a Microsoft sign-in to a
+verified account emits `IDENTITY_PROVIDER_FIRST_LOGIN`, replacing a never-verified one
+`DELETE_ACCOUNT`, both with detail `tc_idp_link` (realm events, if enabled).
+
 Sign-up emails go through Brevo like every other realm mail. Limits are in the provider README;
 the daily cap is the realm module's `signup_daily_cap` (300). Alert on the log line
 `TC-SIGNUP-DAILY-CAP`.
