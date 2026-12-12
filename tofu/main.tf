@@ -14,6 +14,15 @@ locals {
     user             = var.smtp_user
     password_version = var.smtp_password_version
   }
+
+  microsoft = var.microsoft_tenant_id == "" || var.microsoft_client_id == "" ? null : {
+    tenant_id = var.microsoft_tenant_id
+    client_id = var.microsoft_client_id
+  }
+  microsoft_test = var.microsoft_tenant_id == "" || var.microsoft_test_client_id == "" ? null : {
+    tenant_id = var.microsoft_tenant_id
+    client_id = var.microsoft_test_client_id
+  }
 }
 
 module "prod" {
@@ -26,6 +35,9 @@ module "prod" {
 
   mcp_resource_urls = ["${var.compass_url}/mcp"]
   optional_scopes   = module.compass_prod.plan_scopes
+
+  microsoft               = local.microsoft
+  microsoft_client_secret = var.microsoft_client_secret
 }
 
 module "test" {
@@ -38,6 +50,9 @@ module "test" {
 
   mcp_resource_urls = ["${var.compass_test_url}/mcp"]
   optional_scopes   = module.compass_test.plan_scopes
+
+  microsoft               = local.microsoft_test
+  microsoft_client_secret = var.microsoft_test_client_secret
 }
 
 module "compass_prod" {

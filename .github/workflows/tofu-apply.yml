@@ -59,4 +59,9 @@ jobs:
           TF_VAR_smtp_password: ${{ secrets.BREVO_SMTP_KEY }}
           TF_VAR_compass_web_client_secret: ${{ secrets.COMPASS_WEB_CLIENT_SECRET }}
           TF_VAR_compass_web_client_secret_version: ${{ vars.COMPASS_WEB_CLIENT_SECRET_VERSION }}
+          TF_VAR_microsoft_tenant_id: ${{ vars.MICROSOFT_TENANT_ID }}
+          TF_VAR_microsoft_client_id: ${{ vars.MICROSOFT_CLIENT_ID }}
+          TF_VAR_microsoft_client_secret: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+          TF_VAR_microsoft_test_client_id: ${{ vars.MICROSOFT_TEST_CLIENT_ID }}
+          TF_VAR_microsoft_test_client_secret: ${{ secrets.MICROSOFT_TEST_CLIENT_SECRET }}
         run: tofu apply -auto-approve -input=false
