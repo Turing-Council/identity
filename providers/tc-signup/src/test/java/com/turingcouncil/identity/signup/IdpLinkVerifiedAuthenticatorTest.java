@@ -31,6 +31,7 @@ import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.FederatedIdentityModel;
 import org.keycloak.models.UserProvider;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
@@ -38,6 +39,8 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 class IdpLinkVerifiedAuthenticatorTest {
 
     static final String EMAIL = "s123@student.dtu.dk";
+    /** tofu/main.tf dtu_email_pattern, as the realm passes it. */
+    static final String DTU = "(?i)^[^@\\s]+@(student\\.)?dtu\\.dk$";
 
     final Map<String, String> notes = new HashMap<>();
     final KeycloakSession session = mock(KeycloakSession.class);
@@ -48,6 +51,7 @@ class IdpLinkVerifiedAuthenticatorTest {
     final AuthenticationFlowContext c = mock(AuthenticationFlowContext.class);
     final IdentityProviderModel idp = enabled();
     final BrokeredIdentityContext broker = new BrokeredIdentityContext("ms-id", idp);
+    final AuthenticatorConfigModel config = new AuthenticatorConfigModel();
     final IdpLinkVerifiedAuthenticator step = new IdpLinkVerifiedAuthenticator();
 
     static IdentityProviderModel enabled() {
@@ -68,6 +72,9 @@ class IdpLinkVerifiedAuthenticatorTest {
         idp.setAlias("microsoft");
         idp.setTrustEmail(true);
         broker.setEmail(EMAIL);
+        config.setConfig(new HashMap<>(Map.of(IdpLinkVerifiedAuthenticator.CONFIG_EMAIL_PATTERN, DTU)));
+        when(c.getAuthenticatorConfig()).thenReturn(config);
+        when(existing.isEnabled()).thenReturn(true);
         when(existing.getId()).thenReturn("u-1");
         when(existing.credentialManager().getStoredCredentialsStream()).thenAnswer(i -> Stream.empty());
         when(users.getFederatedIdentitiesStream(realm, existing)).thenAnswer(i -> Stream.empty());
@@ -82,8 +89,10 @@ class IdpLinkVerifiedAuthenticatorTest {
         when(users.getUserByEmail(realm, EMAIL)).thenReturn(existing);
         when(existing.isEmailVerified()).thenReturn(true);
         run();
-        verify(c).setUser(existing);
-        verify(c).success();
+        var order = inOrder(c, event);
+        order.verify(c).setUser(existing);
+        order.verify(event).success(); // the "linked" event only once the user is set
+        order.verify(c).success();
         verify(c, never()).attempted();
         ExistingUserInfo info = ExistingUserInfo.deserialize(notes.get(AbstractIdpAuthenticator.EXISTING_USER_INFO));
         assertEquals("u-1", info.getExistingUserId());
@@ -160,5 +169,56 @@ class IdpLinkVerifiedAuthenticatorTest {
         run();
         verify(users).getUserByEmail(realm, EMAIL);
         verify(c).setUser(existing);
+    }
+
+    @Test
+    void guestWithNonDtuAddressIsNeitherLinkedNorReplaced() {
+        broker.setEmail("someone@gmail.com"); // B2B guest in DTU's tenant
+        run();
+        verify(c).attempted();
+        verify(users, never()).getUserByEmail(any(), any());
+        verify(users, never()).removeUser(any(), any());
+    }
+
+    @Test
+    void noEmailPatternConfiguredMeansTheStepNeverActs() {
+        config.setConfig(Map.of());
+        when(users.getUserByEmail(realm, EMAIL)).thenReturn(existing);
+        when(existing.isEmailVerified()).thenReturn(true);
+        run();
+        verify(c).attempted();
+        verify(c, never()).setUser(any());
+    }
+
+    @Test
+    void unverifiedAccountWithLinkedIdpIsNotDeleted() {
+        when(users.getUserByEmail(realm, EMAIL)).thenReturn(existing);
+        when(users.getFederatedIdentitiesStream(realm, existing))
+                .thenAnswer(i -> Stream.of(new FederatedIdentityModel("github", "gh-1", "s123")));
+        run();
+        verify(c).attempted();
+        verify(users, never()).removeUser(any(), any());
+        verify(c, never()).setUser(any());
+    }
+
+    @Test
+    void disabledVerifiedAccountIsNotLinked() {
+        when(users.getUserByEmail(realm, EMAIL)).thenReturn(existing);
+        when(existing.isEmailVerified()).thenReturn(true);
+        when(existing.isEnabled()).thenReturn(false);
+        run();
+        verify(c).attempted();
+        verify(c, never()).setUser(any());
+        verify(c, never()).success();
+        assertNull(notes.get(AbstractIdpAuthenticator.EXISTING_USER_INFO));
+    }
+
+    @Test
+    void disabledNeverVerifiedAccountIsNotDeleted() {
+        when(users.getUserByEmail(realm, EMAIL)).thenReturn(existing);
+        when(existing.isEnabled()).thenReturn(false);
+        run();
+        verify(c).attempted();
+        verify(users, never()).removeUser(any(), any());
     }
 }

@@ -79,8 +79,11 @@ trusted, shown on the sign-in page) and two flows (`modules/realm/microsoft.tf`)
 
 - `microsoft-first-login`: first our `tc-idp-link-verified` step, on the email exactly as Microsoft
   returned it: an account with that email and `emailVerified = true` is linked with no password
-  asked (safe only because the broker is locked to DTU's tenant); a never-verified account with no
-  password or linked IdP is deleted and created fresh. Otherwise review profile (no password), then
+  asked (safe only because the broker is locked to DTU's tenant, and only for addresses matching the
+  realm's DTU email pattern, so a B2B guest keeps the password step); a never-verified account with
+  no password or linked IdP is deleted before "About you" is shown, so it is gone even if the
+  student abandons the form (this includes an admin-created invitee who hasn't set a password yet),
+  and the account is created fresh. Disabled accounts are never linked or deleted. Otherwise review profile (no password), then
   create the account; if an account with that email exists (unverified, with a password), its
   password is asked once to link it.
   Known limit of that password step (Keycloak's default flow has it too): someone who knows an

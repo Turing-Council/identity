@@ -35,6 +35,8 @@ resource "keycloak_authentication_execution_config" "microsoft_link_verified" {
   alias        = "microsoft-link-verified"
   config = {
     idpAliases = "microsoft" # only DTU's tenant; another IdP added later never auto-links
+    # A B2B guest in DTU's tenant keeps its own address: only DTU addresses link or replace.
+    emailPattern = var.email_pattern
   }
 }
 
