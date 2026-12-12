@@ -26,7 +26,8 @@ Cloudflare Access is human-only.
   PRs that CI boots.
 - **Edge.** Cloudflare terminates TLS (`KC_HTTP_ENABLED=true`, `KC_PROXY_HEADERS=xforwarded`,
   `KC_HOSTNAME=https://id.turingcouncil.com`). Traefik routes only `/realms/`, `/resources/`,
-  `/.well-known/` (the paths the Keycloak reverse-proxy guide exposes) and `/admin/`. A Cloudflare
+  `/.well-known/` (the paths the Keycloak reverse-proxy guide exposes) and `/admin/`; `/` alone is
+  a Traefik 302 to the `turing-council` account page and never reaches Keycloak. A Cloudflare
   Access app `id-admin` covers `/admin`, `/admin/*`, `/realms/master`, `/realms/master/*`: group
   `admins`, plus the service token `github-actions-identity` for CI.
 - **Realms.** One realm `turing-council` for all apps and `turing-council-test` from the same
