@@ -173,6 +173,11 @@ public final class SignupGuard {
         return ptr == null ? null : ptr.get("email");
     }
 
+    /** True once the link (or the code) spent this attempt; the mark outlives the attempt for the link's TTL. */
+    public boolean linkUsed(String attemptId) {
+        return attemptId != null && store.contains(usedKey(attemptId));
+    }
+
     /** Sign-up done: drop the attempt and burn its link, so a later click says "already used". */
     public void finish(String email, String attemptId) {
         store.remove(attemptKey(normalize(email)));
