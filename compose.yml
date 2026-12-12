@@ -8,8 +8,9 @@
 # only, and keycloak reaches it by an alias defined there; docs/runbook.md checks where it ended up.
 #
 # Routing: Cloudflare (TLS) -> Tunnel -> Traefik (entrypoint `web`, plain HTTP) -> keycloak:8080,
-# only for the paths in the rule below. Do NOT add domains in Dokploy's Domains tab (they would add
-# conflicting routers). Cloudflare Access guards /admin and /realms/master (docs/runbook.md).
+# only for the paths in the rule below, plus a redirect for `/` alone. Do NOT add domains in
+# Dokploy's Domains tab (they would add conflicting routers). Cloudflare Access guards /admin and
+# /realms/master (docs/runbook.md).
 # The management port 9000 (health, metrics) is never routed.
 name: identity
 
@@ -54,6 +55,15 @@ services:
       - traefik.http.routers.identity.entrypoints=web
       - traefik.http.routers.identity.rule=Host(`id.turingcouncil.com`) && (PathPrefix(`/realms/`) || PathPrefix(`/resources/`) || PathPrefix(`/.well-known/`) || PathPrefix(`/admin/`))
       - traefik.http.services.identity.loadbalancer.server.port=8080
+      # The bare host has no Keycloak page (Keycloak's own root goes to /admin, behind Access), so
+      # `/` alone is redirected to the council account page: sign-in, with the TC favicon. 302, so
+      # it can change later.
+      - traefik.http.routers.identity-root.entrypoints=web
+      - traefik.http.routers.identity-root.rule=Host(`id.turingcouncil.com`) && Path(`/`)
+      - traefik.http.routers.identity-root.middlewares=identity-root-redirect
+      - traefik.http.routers.identity-root.service=identity
+      - traefik.http.middlewares.identity-root-redirect.redirectregex.regex=.*
+      - traefik.http.middlewares.identity-root-redirect.redirectregex.replacement=https://id.turingcouncil.com/realms/turing-council/account/
 
   # Never "deploy with fresh volumes" or delete the app with volumes: a new database means new user
   # ids (`sub`) for every app. Off-node backup: Dokploy backup to R2 (docs/runbook.md).
