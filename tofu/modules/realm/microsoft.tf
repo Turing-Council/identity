@@ -12,6 +12,10 @@ locals {
 # authenticator can test the existing account's emailVerified (idp-auto-link only checks that the
 # IdP's email is trusted, and conditional-user-attribute can't see emailVerified), and auto-linking
 # an unverified account would hand it to whoever pre-registered the address with their own password.
+# Known limit (Keycloak's default flow has it too): someone who knows an account's password can edit
+# the email in "About you" and link their own DTU Microsoft account to it; the link survives a
+# password reset. Admins still need OTP. The provider should link only when the Microsoft email
+# equals the account's email.
 resource "keycloak_authentication_flow" "microsoft_first" {
   for_each = local.microsoft
   realm_id = keycloak_realm.this.id
@@ -142,6 +146,7 @@ resource "keycloak_oidc_microsoft_identity_provider" "this" {
   # Graph /me gives the profile; mail (UPN as fallback) still has to pass the DTU email validator.
   default_scopes     = "User.read"
   trust_email        = true
+  store_token        = false # the provider defaults to true; nothing reads students' Microsoft tokens
   hide_on_login_page = false
   # `prompt` is left unset so Keycloak forwards the client's prompt=login to Microsoft.
   # Not expressible: Keycloak's microsoft provider (26.8.2) never forwards max_age (only the generic

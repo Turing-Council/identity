@@ -220,6 +220,8 @@ if ms=$(admin "$T/identity-provider/instances/microsoft" 2>/dev/null); then
   check "microsoft: post-login starts with allow-access" \
     "$(admin "$T/authentication/flows/microsoft-post-login/executions" | jq -r '.[0] | "\(.requirement) \(.providerId)"')" \
     "REQUIRED allow-access-authenticator"
+elif [ -n "${TF_VAR_microsoft_test_client_id:-}" ]; then
+  fail "microsoft: broker configured (TF_VAR_microsoft_test_client_id set) but not readable in turing-council-test"
 else
   echo "skip - no Microsoft broker in turing-council-test"
 fi

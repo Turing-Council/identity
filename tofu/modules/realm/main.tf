@@ -37,6 +37,7 @@ resource "keycloak_realm" "this" {
   # needs are set explicitly: a discoverable credential with user verification.
   web_authn_passwordless_policy {
     passwordless_passkeys_enabled = true
+    relying_party_entity_name     = var.display_name # shown in passkey prompts (provider default: "keycloak")
     discoverable_credential       = "required"
     user_verification_requirement = "required"
   }
