@@ -51,17 +51,18 @@ User attributes:
 
 ## Pages and form fields
 
-The pages are FreeMarker templates in `src/main/resources/theme-resources/templates`, rendered
-inside the realm's login theme (`template.ftl`'s `registrationLayout`). Copy is in
-`theme-resources/messages` (en, da). A theme that ships a template with the same name wins, so the
-React theme can replace each page and must post the same fields to `${url.loginAction}`:
+The pages are React pages in the council login theme ([`theme/src/login/pages/Signup.tsx`](../../theme/src/login/pages/Signup.tsx)),
+which Keycloakify ships as `.ftl` templates with these names; the provider has no templates of its
+own, so the realm's login theme must be `turing-council`. Their copy is in the theme's `i18n.ts`;
+error messages come from `theme-resources/messages` (en, da), resolved by Keycloak. Each page posts
+these fields to `${url.loginAction}`:
 
 | Template | Attributes it gets | Posts |
 |---|---|---|
 | `tc-signup-email.ftl` | `tcEmail` | `step=email`, `email` |
 | `tc-signup-code.ftl` | `tcEmail` | `step=code` + `code`; `step=resend`; `step=change` |
 | `tc-signup-about.ftl` | `tcEmail`, `tcFirstName`, `tcLastName`, `tcAllApps` (boolean) | `step=about`, `firstName`, `lastName` (optional), `password`, `allApps` (checkbox, present = all apps) |
-| `tc-signup-confirm.ftl` (link GET) | `tcToken`, `tcConfirmUrl` | `token` (hidden) to `tcConfirmUrl` |
+| `tc-signup-confirm.ftl` (link GET) | `tcEmail`, `tcToken`, `tcConfirmUrl` | `token` (hidden) to `tcConfirmUrl` |
 | `tc-app-opt-in.ftl` | `tcAppName` | `answer=yes` or `answer=no` |
 | `tc-offer-passkey.ftl` | – | `answer=add` or `answer=later` |
 
@@ -73,20 +74,16 @@ sent instead of a code when the address already has an account, so the page reve
 An old account that was never verified and has no credential or linked identity provider counts
 as not registered; it is deleted when the new sign-up completes.
 
-## Wiring (not done here)
+## Wiring
 
-1. Put the jar in the image (`/opt/keycloak/providers/`, then `kc.sh build`).
-2. Realm: a registration flow with only `tc-signup-email-code` (REQUIRED), bound as the
-   registration flow; `verify_email` can stay on (the user is created verified).
-3. Enable the required actions `tc-offer-passkey`, `tc-app-opt-in` and `webauthn-register-passwordless`.
-   Set client attribute `tc.council-app = true` on every council web client (not on
-   `account-console` or agent clients), or the opt-in question never shows.
-4. User profile: declare `tc.apps` (multivalued, user-editable, "Apps using this account") and
-   `tc.passkey-offered` (admin-only); make `lastName` optional (phase 2).
-5. SMTP in CI (Mailpit) and Playwright end-to-end tests (ADR-002 §6).
-6. **TODO (Playwright):** "Add passkey" then cancelling the browser's passkey prompt. Check that
-   `webauthn-register-passwordless` doesn't trap the student (it has no skip of its own); if it
-   does, offer the passkey only from the account console instead.
-7. **TODO (Playwright):** the link's POST lands on "About you" in a second browser context (the
-   fresh auth session and the `login-actions/registration` redirect aren't unit-tested), and the
-   first context then gets "Finish on the device where you opened the link".
+Done in this repo: the `Dockerfile` builds this jar into our image; `tofu/modules/realm` binds the
+`tc-registration` flow (this step alone, with `dailyCap`), enables the three required actions
+(`tc-app-opt-in`, `tc-offer-passkey`, `webauthn-register-passwordless`) and declares `tc.apps` and
+`tc.passkey-offered` in the user profile; `tofu/modules/compass` marks `dtu-compass-web` as a council
+app (`tc.council-app = true`). A new council web client needs that attribute too. The flows run end
+to end in CI with Mailpit and Playwright ([`e2e/`](../../e2e/)).
+
+Cancelling the browser's passkey prompt after "Add passkey" leaves Keycloak's
+`webauthn-register-passwordless` with only "Try again" (it has no skip outside app-initiated
+actions), so the theme adds "Not now: sign in with your password instead" to those two pages. It
+restarts the sign-in; the offer isn't asked again. The e2e test covers it.

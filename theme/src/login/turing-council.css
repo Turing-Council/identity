@@ -228,6 +228,53 @@ input[type="radio"] {
     color: var(--tc-error);
 }
 
+/* Sign-up pages (pages/Signup.tsx): link-style buttons ("Resend code", "Change it"), checkboxes
+   with their label on one line, hints in lilac, buttons stacked with a gap. */
+.tc-link-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.tc-link-button {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--tc-lilac);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.tc-link-button:hover {
+    color: var(--tc-white);
+}
+
+.tc-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    font-weight: 400;
+}
+
+.tc-hint {
+    display: block;
+    color: var(--tc-lilac);
+    font-size: 0.875em;
+}
+
+.tc-passkey-skip {
+    margin-top: 1rem;
+    text-align: center;
+}
+
+form[id^="tc-"] .pf-c-button + .pf-c-button {
+    margin-top: 0.75rem;
+}
+
 /* Language menu on navy. */
 #kc-locale ul {
     background: var(--tc-navy-700);
