@@ -202,6 +202,38 @@ check "CIMD client is public with consent required" "$created" '{"consentRequire
 
 admin -X DELETE "$KC_URL/admin/realms/$REALM/users/$uid"
 
+# --- Microsoft broker (test realm; CI turns it on with fake ids): every Microsoft sign-in runs the
+# browser flow's OTP subflows, so admins can't skip OTP. Structure only: CI can't sign in to Microsoft.
+T="$KC_URL/admin/realms/turing-council-test"
+otp_shape() { # FLOW_ALIAS SKIP -> JSON list of [level, requirement, step, role-condition config]
+  local e cfg c
+  admin "$T/authentication/flows/$(jq -rn --arg a "$1" '$a|@uri')/executions" | jq -c --argjson n "$2" '.[$n:][]' |
+    while read -r e; do
+      c=null
+      cfg=$(jq -r '.authenticationConfig // empty' <<<"$e")
+      [ -n "$cfg" ] && c=$(admin "$T/authentication/config/$cfg" | jq -c '[.config.condUserRole, .config.negate]')
+      jq -c --argjson c "$c" '[.level, .requirement,
+        (if .authenticationFlow then (.displayName | sub("^.* (?<r>[a-z]+ otp)$"; "\(.r)")) else .providerId end), $c]' <<<"$e"
+    done | jq -sc .
+}
+if ms=$(admin "$T/identity-provider/instances/microsoft" 2>/dev/null); then
+  check "microsoft: first-login flow" "$(jq -r .firstBrokerLoginFlowAlias <<<"$ms")" microsoft-first-login
+  check "microsoft: post-login flow" "$(jq -r .postBrokerLoginFlowAlias <<<"$ms")" microsoft-post-login
+  check "microsoft: prompt not fixed (the client's prompt=login reaches Microsoft)" "$(jq -r '.config.prompt // ""' <<<"$ms")" ""
+  browser=$(otp_shape "browser-admin-otp forms" 1) # after the password form
+  post=$(otp_shape microsoft-post-login 1)         # after allow-access
+  check "microsoft: post-login OTP subflows equal the browser flow's" "$post" "$browser"
+  check "microsoft: admin role always needs OTP" \
+    "$(jq 'any(.[]; .[2] == "conditional-user-role" and .[3] == ["admin", "false"])' <<<"$post")" true
+  check "microsoft: post-login starts with allow-access" \
+    "$(admin "$T/authentication/flows/microsoft-post-login/executions" | jq -r '.[0] | "\(.requirement) \(.providerId)"')" \
+    "REQUIRED allow-access-authenticator"
+elif [ -n "${TF_VAR_microsoft_test_client_id:-}" ]; then
+  fail "microsoft: broker configured (TF_VAR_microsoft_test_client_id set) but not readable in turing-council-test"
+else
+  echo "skip - no Microsoft broker in turing-council-test"
+fi
+
 if [ "$fails" != 0 ]; then
   echo "$fails check(s) failed" >&2
   exit 1

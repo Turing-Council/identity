@@ -37,6 +37,7 @@ Every merge to `main` applies to production.
 | `TOFU_STATE_PASSPHRASE` | State/plan encryption passphrase (≥ 16 chars). Losing it loses the state. |
 | `BREVO_SMTP_KEY` | Brevo SMTP key; write-only (`password_wo`), never in state. Bump `smtp_password_version` to push a new key. |
 | `COMPASS_WEB_CLIENT_SECRET` | `dtu-compass-web` secret in `turing-council`, write-only, with variable `COMPASS_WEB_CLIENT_SECRET_VERSION`. If unset, Keycloak generates one (see below). |
+| `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TEST_CLIENT_SECRET` | Entra app secrets for the Microsoft broker (prod / test realm); kept in the encrypted state |
 
 Variables (not secrets) on the same environment: `BREVO_SMTP_USER` (Brevo SMTP login) and `SMTP_FROM` (verified sender). Without `BREVO_SMTP_USER` the realms get no SMTP config.
 
@@ -57,12 +58,39 @@ tofu init -backend-config="bucket=$R2_BUCKET" -backend-config="key=identity/tofu
 
 Access headers were checked against a stand-in proxy that returns 403 without them: the token request and every admin call carried them (provider 5.11.0), so no `cloudflared` fallback is needed.
 
+## Sign-in
+
+Combined email + password form (a split email-first form would reveal which emails have accounts),
+with passkey autofill (`web_authn_passwordless_policy`). Last name is optional.
+
 ## Admins
 
 No human users in `master`; the bootstrap service account is the break-glass there. People
 administer each council realm as members of group `admins` (realm role `admin` +
 `realm-management/realm-admin`) at `/admin/<realm>/console/`, behind Cloudflare Access, with OTP
 always required. Password grants are off in both realms (direct-grant flow `no-direct-grant`).
+
+## Microsoft sign-in (ADR-002 §3)
+
+Off in a realm until `MICROSOFT_TENANT_ID` (DTU's tenant), its client id (`MICROSOFT_CLIENT_ID` for
+`turing-council`, `MICROSOFT_TEST_CLIENT_ID` for `turing-council-test`, all Actions variables) and the
+matching secret are set. The broker uses Keycloak's `microsoft` provider (scope `User.read`, email
+trusted, shown on the sign-in page) and two flows (`modules/realm/microsoft.tf`):
+
+- `microsoft-first-login`: review profile (no password), then create the account; if an account
+  with that email exists, its password is asked once to link it. Auto-linking verified accounts and
+  replacing never-verified ones needs our provider (phase 3): no built-in step can check an existing
+  account's `emailVerified`.
+  Known limit (Keycloak's default flow has it too): someone who knows an account's password can
+  change the email in "About you" and link their own DTU Microsoft account to that account; the
+  link survives a password reset. Admins still need OTP. The phase-3 provider should link only when
+  the Microsoft email equals the account's email.
+- `microsoft-post-login`: the browser flow's OTP subflows, so `admin` holders can't skip OTP via
+  Microsoft. `scripts/test-mcp.sh` checks they match (CI turns the broker on in the test realm with
+  fake ids).
+
+`prompt=login` from the client reaches Microsoft; `max_age` doesn't (the `microsoft` provider has no
+"pass max_age"), so re-auth must send `prompt=login`, as Compass does.
 
 ## MCP clients (CIMD)
 

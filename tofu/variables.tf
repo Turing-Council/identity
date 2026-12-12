@@ -82,3 +82,37 @@ variable "chatgpt_redirect_uris" {
   # source: https://developers.openai.com/apps-sdk/build/auth ("Redirect URL", read 01/12/2026).
   default = ["https://chatgpt.com/connector_platform_oauth_redirect"]
 }
+
+# Microsoft sign-in (ADR-002 §3). Empty = off for that realm, so unset Actions variables/secrets
+# leave it off. Each realm has its own Entra app (redirect only to its own broker).
+variable "microsoft_tenant_id" {
+  description = "DTU's Entra tenant id (vars.MICROSOFT_TENANT_ID); only DTU accounts can sign in."
+  type        = string
+  default     = ""
+}
+
+variable "microsoft_client_id" {
+  description = "Production Entra app client id (vars.MICROSOFT_CLIENT_ID)."
+  type        = string
+  default     = ""
+}
+
+variable "microsoft_client_secret" {
+  description = "Production Entra app secret (secrets.MICROSOFT_CLIENT_SECRET)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "microsoft_test_client_id" {
+  description = "Test-realm Entra app client id (vars.MICROSOFT_TEST_CLIENT_ID)."
+  type        = string
+  default     = ""
+}
+
+variable "microsoft_test_client_secret" {
+  description = "Test-realm Entra app secret (secrets.MICROSOFT_TEST_CLIENT_SECRET)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

@@ -34,6 +34,11 @@ jobs:
       KEYCLOAK_CLIENT_SECRET: ci-throwaway-secret
       TF_VAR_keycloak_url: http://localhost:8080
       TF_VAR_state_passphrase: ci-throwaway-passphrase
+      # Microsoft broker on the test realm only (fake ids, never contacted), so its flows are applied,
+      # re-planned and checked; the prod realm stays off, as in production until its app exists.
+      TF_VAR_microsoft_tenant_id: 00000000-0000-0000-0000-000000000000
+      TF_VAR_microsoft_test_client_id: 00000000-0000-0000-0000-000000000001
+      TF_VAR_microsoft_test_client_secret: ci-throwaway-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
