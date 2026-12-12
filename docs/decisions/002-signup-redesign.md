@@ -61,12 +61,14 @@ Facts checked on 12/12/2026:
 2. **Check your email:** a 6-digit code field, "Resend code" (after 60 s) and
    "Wrong email? Change it". The email holds the code **and** a link:
    - the code continues on the same page;
-   - the link marks the address as confirmed for this sign-up attempt. Opened in the same
-     browser, it continues sign-up right there. Opened in another browser or device, it shows
-     "Email confirmed. Go back to the window where you started." The first tab then continues on
-     its next click (a "I've clicked the link" button next to the code field). No polling.
-   - Only the browser that started the sign-up can finish it. A second use of the link shows
-     "This link was already used."
+   - the link opens a page saying "Someone started creating a Turing Council account with this
+     address. Continue only if it was you." with a **Continue** button (a POST, so mail scanners
+     that prefetch links can't use it). Continue finishes sign-up **in the browser that pressed
+     it** (phone or laptop), starting there from the app the sign-up began in.
+   - The original tab can only continue with the code. Once the link is used, that attempt is
+     closed there ("Finish on the device where you opened the link"). So whoever controls the
+     mailbox finishes sign-up: someone who typed another person's address can't take the account
+     when that person clicks the link. A second use of the link shows "This link was already used."
 3. **About you:** first name (required), last name (optional), password (show/hide; existing
    policy: 12–128 characters, not the email), and a checkbox
    **"Use my account in all Turing Council apps"** (ticked by default). **Create account.**
@@ -91,7 +93,7 @@ address completes.
 | Email theme | Stays FreeMarker (`themes/turing-council/email`), adds the "code + link" and "already registered" templates | `themes/turing-council/email` |
 | Provider jar (Java 21, Maven) | Four small pieces, listed below | `providers/tc-signup/` |
 | ↳ Email-code registration step | Sends the code + link, checks either, then shows "About you" and creates the verified user | |
-| ↳ Confirm-link endpoint | A realm resource (`/realms/{realm}/tc-signup/confirm`) that checks a signed, single-use token (email + sign-up attempt id, valid 1 h) and marks that attempt confirmed | |
+| ↳ Confirm-link endpoint | A realm resource (`/realms/{realm}/tc-signup/confirm`) that shows a confirm page; its POST checks a signed, single-use token (sign-up attempt id only, valid 1 h) and continues that sign-up in the posting browser | |
 | ↳ App opt-in required action | Asks "Use your Turing Council account in {app}?" the first time an opted-out student signs in to an app they haven't approved (§4) | |
 | ↳ Offer-passkey required action | The skippable step 4; on "Add passkey" it hands over to Keycloak's built-in passkey registration | |
 | Realm config | New registration flow, passkeys on, last name optional, Microsoft broker, first-broker-login and post-broker-login flows (§3), the opt-in action on every council web client's browser flow | `tofu/modules/realm/`, per-app modules |
@@ -140,7 +142,7 @@ address**, with a TTL, so opening new sessions doesn't reset them):
 
 - Stored as a user attribute `tc.apps`: **no attribute means all apps**. A student who unticks the
   sign-up checkbox gets `tc.apps = [<client they signed up from>]`.
-- The opt-in required action runs in each council web client's sign-in. If the client isn't in
+- The opt-in required action runs only for clients with attribute `tc.council-app = true` (council web apps; not the account console or agent clients). If the client isn't in
   `tc.apps`, it asks "Use your Turing Council account in {app}?". **Yes** adds it; **No** returns
   to the app with `error=access_denied`.
 - Existing accounts have no attribute, so they count as all apps. No backfill script, and nothing
