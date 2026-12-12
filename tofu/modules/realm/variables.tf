@@ -43,3 +43,19 @@ variable "optional_scopes" {
   type        = list(string)
   default     = []
 }
+
+variable "microsoft" {
+  description = "Microsoft (Entra ID) broker: DTU's tenant id and the Entra app's client id. null = no Microsoft sign-in."
+  type = object({
+    tenant_id = string
+    client_id = string
+  })
+  default = null
+}
+
+variable "microsoft_client_secret" {
+  description = "Entra app client secret (kept in the encrypted state: the provider has no write-only field for it)."
+  type        = string
+  default     = null
+  sensitive   = true
+}

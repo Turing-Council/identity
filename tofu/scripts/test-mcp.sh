@@ -81,9 +81,17 @@ admin -o /dev/null "$KC_URL/admin/realms/$REALM/users" -d "$(jq -n --arg e "$USE
     credentials:[{type:"password",value:$p,temporary:false}]}')"
 uid=$(admin "$KC_URL/admin/realms/$REALM/users" -G --data-urlencode "email=$USER_EMAIL" -d exact=true | jq -r '.[0].id')
 
-form_action() { # the consent form's action is relative
-  local a
+# The React theme (theme/) renders in the browser: the raw page holds kcContext, not the form markup.
+# Its URLs are JS strings: `&` stays raw, but a leading `/` comes as `\/` (FreeMarker ?js_string).
+page_is() { grep -q "kcContext.pageId = \"$1\"" "$work/page"; }
+
+form_action() { # the page's first form; the consent form's action is relative
+  local a key=loginAction
   a=$(grep -o 'action="[^"]*"' "$work/page" | head -1 | sed 's/^action="//;s/"$//;s/&amp;/\&/g')
+  if [ -z "$a" ]; then
+    page_is login-oauth-grant.ftl && key=oauthAction
+    a=$(sed -n "s/.*\"$key\": \"\([^\"]*\)\".*/\1/p" "$work/page" | head -1 | sed 's|\\/|/|g')
+  fi
   [[ "$a" == /* ]] && a="$KC_URL$a"
   echo "$a"
 }
@@ -127,7 +135,7 @@ signin() {
   while [ "${out%% *}" = 302 ] && [[ "${out#* }" == "$KC_URL"* ]]; do
     out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' "${out#* }")
   done
-  if grep -q 'name="accept"' "$work/page"; then
+  if grep -q 'name="accept"' "$work/page" || page_is login-oauth-grant.ftl; then
     consent=yes
     out=$(curl -s -b "$work/jar" -c "$work/jar" -o "$work/page" -w '%{http_code} %{redirect_url}' -d accept=Yes "$(form_action)")
   else
@@ -193,6 +201,38 @@ created=$(admin "$KC_URL/admin/realms/$REALM/clients" -G --data-urlencode "clien
 check "CIMD client is public with consent required" "$created" '{"consentRequired":true,"publicClient":true}'
 
 admin -X DELETE "$KC_URL/admin/realms/$REALM/users/$uid"
+
+# --- Microsoft broker (test realm; CI turns it on with fake ids): every Microsoft sign-in runs the
+# browser flow's OTP subflows, so admins can't skip OTP. Structure only: CI can't sign in to Microsoft.
+T="$KC_URL/admin/realms/turing-council-test"
+otp_shape() { # FLOW_ALIAS SKIP -> JSON list of [level, requirement, step, role-condition config]
+  local e cfg c
+  admin "$T/authentication/flows/$(jq -rn --arg a "$1" '$a|@uri')/executions" | jq -c --argjson n "$2" '.[$n:][]' |
+    while read -r e; do
+      c=null
+      cfg=$(jq -r '.authenticationConfig // empty' <<<"$e")
+      [ -n "$cfg" ] && c=$(admin "$T/authentication/config/$cfg" | jq -c '[.config.condUserRole, .config.negate]')
+      jq -c --argjson c "$c" '[.level, .requirement,
+        (if .authenticationFlow then (.displayName | sub("^.* (?<r>[a-z]+ otp)$"; "\(.r)")) else .providerId end), $c]' <<<"$e"
+    done | jq -sc .
+}
+if ms=$(admin "$T/identity-provider/instances/microsoft" 2>/dev/null); then
+  check "microsoft: first-login flow" "$(jq -r .firstBrokerLoginFlowAlias <<<"$ms")" microsoft-first-login
+  check "microsoft: post-login flow" "$(jq -r .postBrokerLoginFlowAlias <<<"$ms")" microsoft-post-login
+  check "microsoft: prompt not fixed (the client's prompt=login reaches Microsoft)" "$(jq -r '.config.prompt // ""' <<<"$ms")" ""
+  browser=$(otp_shape "browser-admin-otp forms" 1) # after the password form
+  post=$(otp_shape microsoft-post-login 1)         # after allow-access
+  check "microsoft: post-login OTP subflows equal the browser flow's" "$post" "$browser"
+  check "microsoft: admin role always needs OTP" \
+    "$(jq 'any(.[]; .[2] == "conditional-user-role" and .[3] == ["admin", "false"])' <<<"$post")" true
+  check "microsoft: post-login starts with allow-access" \
+    "$(admin "$T/authentication/flows/microsoft-post-login/executions" | jq -r '.[0] | "\(.requirement) \(.providerId)"')" \
+    "REQUIRED allow-access-authenticator"
+elif [ -n "${TF_VAR_microsoft_test_client_id:-}" ]; then
+  fail "microsoft: broker configured (TF_VAR_microsoft_test_client_id set) but not readable in turing-council-test"
+else
+  echo "skip - no Microsoft broker in turing-council-test"
+fi
 
 if [ "$fails" != 0 ]; then
   echo "$fails check(s) failed" >&2
