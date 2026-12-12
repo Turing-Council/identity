@@ -178,11 +178,14 @@ sense there).
   context, already registered, wrong code ×5, opt-out → opt-in question, passkey offer with a
   virtual authenticator, and admin OTP via a mock OIDC IdP.
 - Microsoft is tested by hand on the test realm (there's no DTU account in CI).
-- **Phase 1 acceptance:** the React theme keeps the markup hooks the contract tests rely on
-  (`name="username"`, `name="password"`, `name="accept"`, `kc-feedback-text`, the sign-in form
-  being the first `action=` on the page; `tofu/scripts/test-mcp.sh`, `contract-live.sh`), and the
-  CI check that the `turing-council` login and email themes are listed still passes. Every later
-  PR that changes a flow updates `test-mcp.sh` in the same PR.
+- **Phase 1 acceptance:** the contract tests (`tofu/scripts/test-mcp.sh`, `contract-live.sh`)
+  still drive a full sign-in and consent through the React theme. Keycloakify renders pages in
+  the browser, so the raw HTML carries the page data (`kcContext`: `pageId`, `loginAction`,
+  `oauthAction`) instead of the form markup; the scripts read either. The form field names the
+  server expects (`username`, `password`, `accept`) are unchanged. CI's ephemeral Keycloak runs
+  our image, so this path is exercised on every PR, and the check that the `turing-council` login
+  and email themes are listed still passes. Every later PR that changes a flow updates
+  `test-mcp.sh` in the same PR.
 - The theme renders every page in Keycloakify's Storybook for review without a running Keycloak.
 
 ### 7. Changes in the apps
