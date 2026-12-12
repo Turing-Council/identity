@@ -3,10 +3,11 @@ resource "keycloak_realm" "this" {
   display_name = var.display_name
   enabled      = true
 
-  # Council look (themes/turing-council). The account console keeps Keycloak's default: it is a
-  # separate React app that this CSS-only theme doesn't cover, and students rarely open it.
-  login_theme = "turing-council"
-  email_theme = "turing-council"
+  # Council look (themes/turing-council). The account console is Keycloak's React app; its theme
+  # only swaps the favicon.
+  login_theme   = "turing-council"
+  email_theme   = "turing-council"
+  account_theme = "turing-council"
 
   attributes = {
     adminEventsExpiration = 30 * 24 * 3600
