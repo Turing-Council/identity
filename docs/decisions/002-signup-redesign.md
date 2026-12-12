@@ -69,6 +69,9 @@ Facts checked on 12/12/2026:
      closed there ("Finish on the device where you opened the link"). So whoever controls the
      mailbox finishes sign-up: someone who typed another person's address can't take the account
      when that person clicks the link. A second use of the link shows "This link was already used."
+   - The browser that continues from the link has no sign-in request from the app, so after
+     "About you" it lands on the app signed in to the council but may need one more click on the
+     app's "Sign in" (the council session is already there, so no password is asked).
 3. **About you:** first name (required), last name (optional), password (show/hide; existing
    policy: 12–128 characters, not the email), and a checkbox
    **"Use my account in all Turing Council apps"** (ticked by default). **Create account.**
