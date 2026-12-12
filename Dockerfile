@@ -16,8 +16,10 @@ FROM maven:3-eclipse-temurin-21@sha256:cb4a3b073836d89b4d9d5589abac7d3d4bf1fc68f
 WORKDIR /provider
 COPY providers/tc-signup/pom.xml ./
 COPY providers/tc-signup/src ./src
-# The unit tests run in the Provider workflow.
-RUN mvn -B -q package -DskipTests
+# The unit tests run in the Provider workflow. Maven Central rate-limits CI runners (HTTP 429), so
+# retry more and keep the repository between builds.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -q package -DskipTests -Daether.transport.http.retryHandler.count=8
 
 FROM quay.io/keycloak/keycloak:26.8.2
 COPY --from=theme /theme/dist_keycloak/turing-council-theme.jar /opt/keycloak/providers/

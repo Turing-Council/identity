@@ -1,6 +1,6 @@
 // ADR-002 §6: the email-first sign-up end to end, in the CI realm turing-council-test (SMTP -> Mailpit).
 // Env: KC_URL, MAILPIT_URL, KEYCLOAK_CLIENT_ID / KEYCLOAK_CLIENT_SECRET (master bootstrap client).
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
 
 const KC = process.env.KC_URL ?? "http://localhost:8080";
@@ -8,7 +8,7 @@ const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:18025";
 const REALM = "turing-council-test";
 const R = `${KC}/realms/${REALM}`;
 const PASSWORD = "correct horse battery staple";
-const APP = "http://localhost:3000"; // compass_test's dev redirects; nothing listens, the tests answer it
+const APP = "http://localhost:3000"; // compass_test's dev redirects; playwright.config.ts serves it
 const WEB = { clientId: "dtu-compass-web", redirect: `${APP}/api/auth/callback` };
 // A second council web app, created by the tests (tofu has only one per realm).
 const OTHER = { clientId: "e2e-council-app", redirect: `${APP}/other/callback`, name: "E2E App" };
@@ -69,16 +69,7 @@ const codeMail = async (to: string) => {
     return { code: text.match(/^\s*(\d{6})\s*$/m)![1], link: text.match(/(https?:\/\/\S+\/tc-signup\/confirm\?token=\S+)/)![1] };
 };
 
-/** Answers the app's redirect_uri, so the browser lands somewhere we can check. */
-async function fakeApp(ctx: BrowserContext) {
-    await ctx.route(`${APP}/**`, r => r.fulfill({ contentType: "text/html", body: "<h1>app</h1>" }));
-}
-
-async function newPage(browser: Browser) {
-    const ctx = await browser.newContext();
-    await fakeApp(ctx);
-    return ctx.newPage();
-}
+const newPage = async (browser: Browser) => (await browser.newContext()).newPage();
 
 /** From the app's sign-in to the "Check your email" page. */
 async function startSignup(page: Page, email: string, client = WEB) {
@@ -260,7 +251,6 @@ test("passkey offer: add a passkey with a virtual authenticator", async ({ brows
 
 test("passkey offer: cancelling the browser prompt doesn't trap the student", async ({ browser }) => {
     const ctx = await browser.newContext();
-    await fakeApp(ctx);
     // What the browser does when the student cancels its passkey prompt.
     await ctx.addInitScript(() => {
         navigator.credentials.create = () => Promise.reject(new DOMException("The operation was cancelled.", "NotAllowedError"));
