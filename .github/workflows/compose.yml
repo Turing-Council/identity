@@ -1,4 +1,6 @@
-# Boots compose.yml (with compose.ci.yml) and checks Keycloak is ready and serves the master realm.
+# Builds our Keycloak image (Dockerfile: theme jar + kc.sh build), boots compose.yml (with
+# compose.ci.yml) and checks Keycloak is ready, serves the master realm and renders the theme.
+# On main it also publishes the image to GHCR (ADR-002 §2).
 name: Compose
 
 on:
@@ -30,6 +32,9 @@ jobs:
             echo "$v=$s" >> "$GITHUB_ENV"
           done
 
+      - name: Build the image (theme jar and kc.sh build)
+        run: $COMPOSE build
+
       - name: Up (waits for both healthchecks)
         run: $COMPOSE up -d --wait --wait-timeout 300
 
@@ -52,6 +57,23 @@ jobs:
                 and ([.themes.login[].name] | index("turing-council"))
                 and ([.themes.email[].name] | index("turing-council"))'
 
+      - name: The React login theme renders (kcContext in the page, sign-in form action present)
+        run: |
+          token=$(curl -fsS http://127.0.0.1:18080/realms/master/protocol/openid-connect/token \
+            -d grant_type=client_credentials -d client_id="$KC_BOOTSTRAP_ADMIN_CLIENT_ID" \
+            --data-urlencode client_secret="$KC_BOOTSTRAP_ADMIN_CLIENT_SECRET" | jq -er .access_token)
+          echo "::add-mask::$token"
+          # Throwaway CI master realm only; the real realms pick the theme in tofu/.
+          curl -fsS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"loginTheme":"turing-council"}' http://127.0.0.1:18080/admin/realms/master
+          curl -fsS -o page.html -G http://127.0.0.1:18080/realms/master/protocol/openid-connect/auth \
+            -d client_id=account-console --data-urlencode redirect_uri=https://id.turingcouncil.com/realms/master/account/ \
+            -d response_type=code -d scope=openid -d code_challenge_method=S256 \
+            -d code_challenge=47DEQpj8HBSa-_TWh3qX6n8QrJ8M9q7Jt6Y4tKzQ2pE
+          grep -q 'kcContext.pageId = "login.ftl"' page.html
+          grep -q 'kcContext.themeName = "turing-council"' page.html
+          grep -q '"loginAction": "https://id.turingcouncil.com/realms/master/login-actions/' page.html
+
       - name: Logs
         if: failure()
         run: $COMPOSE logs --no-color
@@ -59,3 +81,36 @@ jobs:
       - name: Down
         if: always()
         run: $COMPOSE down -v
+
+  publish:
+    name: Publish image
+    needs: boot
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/turing-council/identity-keycloak:sha-${{ github.sha }}
+
+      - name: Digest to pin
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          echo "Pin by digest: \`ghcr.io/turing-council/identity-keycloak@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
