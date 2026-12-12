@@ -184,8 +184,9 @@ The council look for the sign-in pages and emails lives in
 clone of this repo, so the relative path `./themes/turing-council` resolves inside that clone.
 Both realms select it in OpenTofu (`login_theme`, `email_theme` in
 [`tofu/modules/realm/main.tf`](../tofu/modules/realm/main.tf)); the account console keeps
-Keycloak's default. A theme that isn't deployed yet makes Keycloak fall back to its default look,
-so deploy theme files before merging a realm change that names a new theme.
+Keycloak's default. OpenTofu refuses a theme name the server doesn't list (`theme ... does not exist on the
+server`), so `tofu-apply` stays red until the theme is deployed. Deploy theme files first, check
+`/admin/serverinfo` lists the theme, then merge the realm change that names it.
 
 To change it:
 

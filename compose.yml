@@ -9,7 +9,8 @@
 #
 # Routing: Cloudflare (TLS) -> Tunnel -> Traefik (entrypoint `web`, plain HTTP) -> keycloak:8080,
 # only for the paths in the rule below, plus a redirect for `/` alone. Do NOT add domains in
-# Dokploy's Domains tab (they would add conflicting routers). Cloudflare Access guards /admin and /realms/master (docs/runbook.md).
+# Dokploy's Domains tab (they would add conflicting routers). Cloudflare Access guards /admin and
+# /realms/master (docs/runbook.md).
 # The management port 9000 (health, metrics) is never routed.
 name: identity
 
@@ -55,7 +56,8 @@ services:
       - traefik.http.routers.identity.rule=Host(`id.turingcouncil.com`) && (PathPrefix(`/realms/`) || PathPrefix(`/resources/`) || PathPrefix(`/.well-known/`) || PathPrefix(`/admin/`))
       - traefik.http.services.identity.loadbalancer.server.port=8080
       # The bare host has no Keycloak page (Keycloak's own root goes to /admin, behind Access), so
-      # `/` alone is redirected to the council account page: sign-in, with the TC favicon. 302 so it can change.
+      # `/` alone is redirected to the council account page: sign-in, with the TC favicon. 302, so
+      # it can change later.
       - traefik.http.routers.identity-root.entrypoints=web
       - traefik.http.routers.identity-root.rule=Host(`id.turingcouncil.com`) && Path(`/`)
       - traefik.http.routers.identity-root.middlewares=identity-root-redirect
