@@ -8,3 +8,5 @@ __pycache__/
 dist/
 build/
 *.log
+e2e/test-results/
+e2e/playwright-report/
