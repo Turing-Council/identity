@@ -12,15 +12,32 @@ mvn -B verify   # compile + unit tests; jar in target/tc-signup-<version>.jar
 | Id | Kind | Does |
 |---|---|---|
 | `tc-signup-email-code` | Authenticator (put it alone, REQUIRED, in the registration flow) | Email → code or link → "About you" → creates the user, email verified |
-| `tc-signup` | Realm resource, `GET /realms/{realm}/tc-signup/confirm?token=…` | The link in the email: signed (realm HMAC key), single use, 1 h |
-| `tc-app-opt-in` | Required action | "Use your Turing Council account in {app}?" when `tc.apps` is set and lacks the client |
+| `tc-signup` | Realm resource, `/realms/{realm}/tc-signup/confirm` | The link in the email: signed (realm HMAC key), attempt id only, single use, 1 h. GET only shows "Continue only if it was you"; the POST continues sign-up in the browser that posted |
+| `tc-app-opt-in` | Required action | "Use your Turing Council account in {app}?" when `tc.apps` is set and lacks the client; only for clients with `tc.council-app = true` |
 | `tc-offer-passkey` | Required action | "Add a passkey?" once after sign-up; "Add passkey" hands over to `webauthn-register-passwordless` |
+
+### Code or link
+
+- The **code** continues in the tab that started sign-up.
+- The **link** (GET) shows a page, so mail scanners and Safe Links prefetches do nothing. Its
+  **Continue** button POSTs the token; that spends the link and starts a fresh auth session in
+  *that* browser for the client and `redirect_uri` stored with the attempt, already confirmed, and
+  shows "About you" there. The tab that started is closed for this attempt ("Finish on the device
+  where you opened the link"); there is no "I've clicked the link" button, so whoever started a
+  sign-up for someone else's address can't finish it when the owner clicks.
+- In the link's browser the sign-in ends with a redirect to the app without the app's `state`
+  (that lives in the first browser), so the app may ask the student to sign in once more; the
+  Keycloak session is already there, so that is one click.
+
+### Limits
 
 Authenticator config: `dailyCap` (sign-up emails per realm per UTC day, default 300). The other
 limits are fixed in `SignupGuard` (code 10 min, 5 wrong tries, resend 60 s, 5 emails per address
-per hour, link 1 h). Counters live in Keycloak's single-use object store keyed by email address.
+per hour, link 1 h). A non-number `dailyCap` falls back to 300 with a warning. The cooldown and
+the tries are claimed with `putIfAbsent`, so they hold under parallel requests. Counters live in Keycloak's single-use object store keyed by email address.
 When the daily cap is first hit each day, Keycloak logs an ERROR line starting
-`TC-SIGNUP-DAILY-CAP`; alert on it.
+`TC-SIGNUP-DAILY-CAP`; alert on it. Wrong codes and limit hits are `REGISTER_ERROR` events
+(`invalid_code` / `tc_signup_limit`, detail `tc_signup`), so brute force shows in the events log.
 
 User attributes:
 
@@ -38,8 +55,9 @@ React theme can replace each page and must post the same fields to `${url.loginA
 | Template | Attributes it gets | Posts |
 |---|---|---|
 | `tc-signup-email.ftl` | `tcEmail` | `step=email`, `email` |
-| `tc-signup-code.ftl` | `tcEmail` | `step=code` + `code`; or `step=check` ("I've clicked the link"); `step=resend`; `step=change` |
+| `tc-signup-code.ftl` | `tcEmail` | `step=code` + `code`; `step=resend`; `step=change` |
 | `tc-signup-about.ftl` | `tcEmail`, `tcFirstName`, `tcLastName`, `tcAllApps` (boolean) | `step=about`, `firstName`, `lastName` (optional), `password`, `allApps` (checkbox, present = all apps) |
+| `tc-signup-confirm.ftl` (link GET) | `tcToken`, `tcConfirmUrl` | `token` (hidden) to `tcConfirmUrl` |
 | `tc-app-opt-in.ftl` | `tcAppName` | `answer=yes` or `answer=no` |
 | `tc-offer-passkey.ftl` | – | `answer=add` or `answer=later` |
 
@@ -57,6 +75,14 @@ as not registered; it is deleted when the new sign-up completes.
 2. Realm: a registration flow with only `tc-signup-email-code` (REQUIRED), bound as the
    registration flow; `verify_email` can stay on (the user is created verified).
 3. Enable the required actions `tc-offer-passkey`, `tc-app-opt-in` and `webauthn-register-passwordless`.
+   Set client attribute `tc.council-app = true` on every council web client (not on
+   `account-console` or agent clients), or the opt-in question never shows.
 4. User profile: declare `tc.apps` (multivalued, user-editable, "Apps using this account") and
    `tc.passkey-offered` (admin-only); make `lastName` optional (phase 2).
 5. SMTP in CI (Mailpit) and Playwright end-to-end tests (ADR-002 §6).
+6. **TODO (Playwright):** "Add passkey" then cancelling the browser's passkey prompt. Check that
+   `webauthn-register-passwordless` doesn't trap the student (it has no skip of its own); if it
+   does, offer the passkey only from the account console instead.
+7. **TODO (Playwright):** the link's POST lands on "About you" in a second browser context (the
+   fresh auth session and the `login-actions/registration` redirect aren't unit-tested), and the
+   first context then gets "Finish on the device where you opened the link".

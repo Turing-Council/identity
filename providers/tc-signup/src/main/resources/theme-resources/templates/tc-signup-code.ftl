@@ -1,5 +1,6 @@
 <#-- ADR-002 sign-up step 2. One form; the pressed button's step value says what to do:
-     code (with field code), check ("I've clicked the link"), resend, change. -->
+     code (with field code), resend, change. The link in the email continues in the browser
+     that opens it, never here. -->
 <#import "template.ftl" as layout>
 <@layout.registrationLayout displayMessage=!messagesPerField.existsError('code') displayInfo=true; section>
 <#if section = "header">
@@ -18,7 +19,6 @@
         </div>
         <div class="${properties.kcFormGroupClass!}">
             <button class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!}" type="submit" name="step" value="code">${msg("doContinue")}</button>
-            <button class="${properties.kcButtonClass!} ${properties.kcButtonSecondaryClass!} ${properties.kcButtonBlockClass!}" type="submit" name="step" value="check">${msg("tcSignupClickedLink")}</button>
         </div>
         <div class="${properties.kcFormGroupClass!}">
             <button class="${properties.kcButtonClass!} ${properties.kcButtonLinkClass!}" type="submit" name="step" value="resend">${msg("tcSignupResend")}</button>

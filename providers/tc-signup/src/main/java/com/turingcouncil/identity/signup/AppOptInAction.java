@@ -15,10 +15,13 @@ import org.keycloak.models.KeycloakSessionFactory;
  * ADR-002 §4: a student who kept their account to some apps ({@code tc.apps} set) is asked
  * "Use your Turing Council account in {app}?" the first time they sign in to another one.
  * No attribute means all apps. Yes adds the client; No returns error=access_denied to the client.
+ * Only clients with attribute {@code tc.council-app = true} ask; account console and agent
+ * clients (DCR/CIMD) never do, so "No" can't lock anyone out of changing the choice.
  */
 public class AppOptInAction implements RequiredActionProvider, RequiredActionFactory {
 
     public static final String ID = "tc-app-opt-in";
+    public static final String COUNCIL_APP_ATTRIBUTE = "tc.council-app";
 
     /** Pure so it can be tested: ask only when the list exists and lacks this client. */
     static boolean mustAsk(List<String> apps, String clientId) {
@@ -27,8 +30,12 @@ public class AppOptInAction implements RequiredActionProvider, RequiredActionFac
 
     @Override
     public void evaluateTriggers(RequiredActionContext c) {
+        ClientModel client = c.getAuthenticationSession().getClient();
+        if (!"true".equals(client.getAttribute(COUNCIL_APP_ATTRIBUTE))) {
+            return;
+        }
         List<String> apps = c.getUser().getAttributeStream(EmailCodeAuthenticator.APPS_ATTRIBUTE).toList();
-        if (mustAsk(apps, c.getAuthenticationSession().getClient().getClientId())) {
+        if (mustAsk(apps, client.getClientId())) {
             // Per sign-in, not stored on the user: the answer is what's stored.
             c.getAuthenticationSession().addRequiredAction(ID);
         }

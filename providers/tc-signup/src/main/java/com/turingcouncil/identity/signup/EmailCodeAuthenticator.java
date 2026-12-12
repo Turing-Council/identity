@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.core.UriBuilder;
 import org.jboss.logging.Logger;
 import org.keycloak.Config;
 import org.keycloak.authentication.AuthenticationFlowContext;
@@ -18,6 +17,9 @@ import org.keycloak.authentication.AuthenticatorFactory;
 import org.keycloak.common.util.Time;
 import org.keycloak.email.EmailException;
 import org.keycloak.email.EmailTemplateProvider;
+import org.keycloak.events.Details;
+import org.keycloak.events.Errors;
+import org.keycloak.events.EventType;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.KeycloakSession;
@@ -30,10 +32,8 @@ import org.keycloak.models.utils.FormMessage;
 import org.keycloak.policy.PasswordPolicyManagerProvider;
 import org.keycloak.policy.PolicyError;
 import org.keycloak.provider.ProviderConfigProperty;
-import org.keycloak.services.Urls;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.storage.adapter.InMemoryUserAdapter;
-import org.keycloak.userprofile.UserProfile;
 import org.keycloak.userprofile.UserProfileContext;
 import org.keycloak.userprofile.UserProfileProvider;
 import org.keycloak.userprofile.ValidationException;
@@ -41,7 +41,9 @@ import org.keycloak.userprofile.ValidationException;
 /**
  * Email-first registration (ADR-002 §1, "Create account" steps 1-3) as one authenticator for the
  * realm's registration flow. The form field {@code step} says which button was pressed; see the
- * README for every page and field. No user exists until "About you" is submitted.
+ * README for every page and field. No user exists until "About you" is submitted, and "About you"
+ * only opens in an auth session that proved the address: by the code typed here, or by the
+ * confirm link's POST, which starts its own session in the browser that opened the link.
  */
 public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFactory {
 
@@ -52,8 +54,7 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
     static final String NOTE_EMAIL = "tc.signup.email";
     static final String NOTE_ATTEMPT = "tc.signup.attempt";
     static final String NOTE_CONFIRMED = "tc.signup.confirmed";
-    /** The URL that re-renders this flow; the confirm link redirects there in the same browser. */
-    static final String NOTE_REFRESH = "tc.signup.refresh";
+    private static final String NOTE_WAIT = "tc.signup.wait";
 
     private static final Logger LOG = Logger.getLogger(EmailCodeAuthenticator.class);
     /** Duplicate errors would tell the Email step whether an account exists (ADR-002 §1). */
@@ -65,10 +66,9 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
     public void authenticate(AuthenticationFlowContext c) {
         AuthenticationSessionModel s = c.getAuthenticationSession();
         String email = s.getAuthNote(NOTE_EMAIL);
-        String attempt = s.getAuthNote(NOTE_ATTEMPT);
-        if (email == null || attempt == null) {
+        if (email == null || s.getAuthNote(NOTE_ATTEMPT) == null) {
             emailPage(c, null, List.of());
-        } else if (confirmed(c, email, attempt)) {
+        } else if (confirmed(c)) {
             aboutPage(c, Map.of(), List.of());
         } else {
             codePage(c, email, List.of());
@@ -103,24 +103,21 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
                 if (r == SignupGuard.Check.OK) {
                     s.setAuthNote(NOTE_CONFIRMED, "true");
                     aboutPage(c, Map.of(), List.of());
-                } else {
-                    String key = switch (r) {
-                        case TOO_MANY -> "tcSignupCodeTooMany";
-                        case EXPIRED -> "tcSignupCodeExpired";
-                        default -> "tcSignupCodeWrong";
-                    };
-                    codePage(c, email, List.of(new FormMessage("code", key)));
+                    return;
                 }
+                // Wrong codes show up in the events log, so brute force is visible.
+                c.getEvent().clone().detail(Details.EMAIL, email).detail("tc_signup", r.name().toLowerCase())
+                        .error(Errors.INVALID_CODE);
+                String key = switch (r) {
+                    case TOO_MANY -> "tcSignupCodeTooMany";
+                    case EXPIRED -> "tcSignupCodeExpired";
+                    case CLOSED -> "tcSignupFinishElsewhere";
+                    default -> "tcSignupCodeWrong";
+                };
+                codePage(c, email, List.of(new FormMessage("code", key)));
             }
             case "about" -> submitAbout(c, form, email, attempt);
-            // "check" ("I've clicked the link") and anything else: continue if the link was used.
-            default -> {
-                if (confirmed(c, email, attempt)) {
-                    aboutPage(c, Map.of(), List.of());
-                } else {
-                    codePage(c, email, List.of(new FormMessage("tcSignupNotConfirmedYet")));
-                }
-            }
+            default -> authenticate(c);
         }
     }
 
@@ -132,7 +129,7 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
             emailPage(c, email, errors.subList(0, 1));
             return;
         }
-        // Same address again in this browser keeps the attempt, so an earlier link still works.
+        // Same address again in this browser keeps the attempt, so an earlier email still works.
         String attempt = email.equals(s.getAuthNote(NOTE_EMAIL)) && s.getAuthNote(NOTE_ATTEMPT) != null
                 ? s.getAuthNote(NOTE_ATTEMPT) : UUID.randomUUID().toString();
         String error = sendEmail(c, email, attempt);
@@ -143,21 +140,28 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
         s.setAuthNote(NOTE_EMAIL, email);
         s.setAuthNote(NOTE_ATTEMPT, attempt);
         s.removeAuthNote(NOTE_CONFIRMED);
-        s.setAuthNote(NOTE_REFRESH, c.getRefreshUrl(false).toString());
         codePage(c, email, List.of());
     }
 
     /** Sends the code + link email, or "you already have an account". Returns an error key or null. */
     private String sendEmail(AuthenticationFlowContext c, String email, String attempt) {
+        AuthenticationSessionModel s = c.getAuthenticationSession();
         SignupGuard guard = guard(c);
-        SignupGuard.SendResult r = guard.send(email, attempt);
+        SignupGuard.SendResult r = guard.send(email, attempt, s.getClient().getClientId(), s.getRedirectUri());
+        if (r.outcome() != SignupGuard.Send.SENT) {
+            c.getEvent().clone().detail(Details.EMAIL, email).detail("tc_signup", r.outcome().name().toLowerCase())
+                    .error("tc_signup_limit");
+        }
         switch (r.outcome()) {
+            case CLOSED -> {
+                return "tcSignupFinishElsewhere";
+            }
             case COOLDOWN -> {
-                c.getAuthenticationSession().setAuthNote("tc.signup.wait", Long.toString(r.waitSeconds()));
+                s.setAuthNote(NOTE_WAIT, Long.toString(r.waitSeconds()));
                 return "tcSignupResendWait";
             }
             case ADDRESS_CAP -> {
-                c.getAuthenticationSession().setAuthNote("tc.signup.wait", Long.toString((r.waitSeconds() + 59) / 60));
+                s.setAuthNote(NOTE_WAIT, Long.toString((r.waitSeconds() + 59) / 60));
                 return "tcSignupTooManyEmails";
             }
             case DAILY_CAP -> {
@@ -185,15 +189,14 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
         attrs.put("linkMinutes", SignupGuard.LINK_TTL / 60);
         try {
             EmailTemplateProvider sender = session.getProvider(EmailTemplateProvider.class)
-                    .setRealm(realm).setAuthenticationSession(c.getAuthenticationSession()).setUser(recipient);
+                    .setRealm(realm).setAuthenticationSession(s).setUser(recipient);
             if (registered) {
-                attrs.put("signInLink", Urls.accountBase(base).build(realm.getName()).toString());
+                attrs.put("signInLink", ConfirmResource.realmUrl(base, realm, "account"));
                 sender.send("tcSignupRegisteredSubject", List.of(), "tc-signup-registered.ftl", attrs);
             } else {
-                String token = session.tokens().encode(new ConfirmToken(Urls.realmIssuer(base, realm.getName()), email, attempt));
+                String token = session.tokens().encode(new ConfirmToken(ConfirmResource.realmUrl(base, realm, ""), attempt));
                 attrs.put("code", r.code());
-                attrs.put("link", UriBuilder.fromUri(base).path("realms").path(realm.getName())
-                        .path(ConfirmResource.ID).path("confirm").queryParam("token", token).build().toString());
+                attrs.put("link", ConfirmResource.realmUrl(base, realm, ConfirmResource.ID + "/confirm?token=" + token));
                 sender.send("tcSignupCodeSubject", List.of(r.code()), "tc-signup-code.ftl", attrs);
             }
         } catch (EmailException e) {
@@ -204,8 +207,8 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
     }
 
     private void submitAbout(AuthenticationFlowContext c, MultivaluedMap<String, String> form, String email, String attempt) {
-        if (!confirmed(c, email, attempt)) {
-            codePage(c, email, List.of(new FormMessage("tcSignupNotConfirmedYet")));
+        if (!confirmed(c)) {
+            codePage(c, email, List.of(new FormMessage("code", "tcSignupNotConfirmedYet")));
             return;
         }
         KeycloakSession session = c.getSession();
@@ -259,14 +262,25 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
         user.setEnabled(true);
         user.setEmailVerified(true);
         user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
+        AuthenticationSessionModel s = c.getAuthenticationSession();
         if (!allApps) {
-            user.setAttribute(APPS_ATTRIBUTE, List.of(c.getAuthenticationSession().getClient().getClientId()));
+            user.setAttribute(APPS_ATTRIBUTE, List.of(s.getClient().getClientId()));
         }
         user.addRequiredAction(OfferPasskeyAction.ID);
-
         guard(c).finish(email, attempt);
-        c.getEvent().user(user).detail("email", email).detail("register_method", "tc-signup");
+
+        // Events as Keycloak's RegistrationUserCreation: REGISTER, then a LOGIN event for the client.
         c.setUser(user);
+        c.getEvent().user(user).detail(Details.USERNAME, user.getUsername()).detail(Details.EMAIL, email)
+                .detail(Details.REGISTER_METHOD, "tc-signup").success();
+        c.newEvent().event(EventType.LOGIN);
+        c.getEvent().client(s.getClient().getClientId())
+                .detail(Details.REDIRECT_URI, s.getRedirectUri())
+                .detail(Details.AUTH_METHOD, s.getProtocol());
+        String authType = s.getAuthNote(Details.AUTH_TYPE);
+        if (authType != null) {
+            c.getEvent().detail(Details.AUTH_TYPE, authType);
+        }
         c.success();
     }
 
@@ -279,14 +293,9 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
         return AccountState.of(true, user.isEmailVerified(), canSignIn);
     }
 
-    private boolean confirmed(AuthenticationFlowContext c, String email, String attempt) {
-        AuthenticationSessionModel s = c.getAuthenticationSession();
-        if ("true".equals(s.getAuthNote(NOTE_CONFIRMED))) return true;
-        if (guard(c).isConfirmed(email, attempt)) {
-            s.setAuthNote(NOTE_CONFIRMED, "true");
-            return true;
-        }
-        return false;
+    /** Only this auth session counts: a code typed here, or the link's POST that created it. */
+    private static boolean confirmed(AuthenticationFlowContext c) {
+        return "true".equals(c.getAuthenticationSession().getAuthNote(NOTE_CONFIRMED));
     }
 
     /** Runs the realm user profile (DTU email pattern etc.); keeps errors of {@code only} attributes, never "exists". */
@@ -310,7 +319,7 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
     }
 
     private static Object waitArg(AuthenticationFlowContext c) {
-        String w = c.getAuthenticationSession().getAuthNote("tc.signup.wait");
+        String w = c.getAuthenticationSession().getAuthNote(NOTE_WAIT);
         return w == null ? "" : w;
     }
 
@@ -318,12 +327,20 @@ public class EmailCodeAuthenticator implements Authenticator, AuthenticatorFacto
         return v == null ? "" : v.trim();
     }
 
-    static SignupGuard guard(KeycloakSession session, RealmModel realm, AuthenticatorConfigModel config) {
-        int cap = SignupGuard.DEFAULT_DAILY_CAP;
-        if (config != null && config.getConfig() != null && config.getConfig().get(CONFIG_DAILY_CAP) != null) {
-            cap = Integer.parseInt(config.getConfig().get(CONFIG_DAILY_CAP).trim());
+    static int dailyCap(AuthenticatorConfigModel config) {
+        String v = config == null || config.getConfig() == null ? null : config.getConfig().get(CONFIG_DAILY_CAP);
+        if (v == null || v.isBlank()) return SignupGuard.DEFAULT_DAILY_CAP;
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException e) {
+            LOG.warnf("tc-signup: dailyCap '%s' is not a number, using %d", v, SignupGuard.DEFAULT_DAILY_CAP);
+            return SignupGuard.DEFAULT_DAILY_CAP;
         }
-        return new SignupGuard(session.getProvider(SingleUseObjectProvider.class), Time::currentTimeSeconds, realm.getId(), cap);
+    }
+
+    static SignupGuard guard(KeycloakSession session, RealmModel realm, AuthenticatorConfigModel config) {
+        return new SignupGuard(session.getProvider(SingleUseObjectProvider.class), Time::currentTimeSeconds,
+                realm.getId(), dailyCap(config));
     }
 
     private static SignupGuard guard(AuthenticationFlowContext c) {

@@ -14,9 +14,10 @@ import org.keycloak.models.SingleUseObjectProvider;
  * Codes, links and limits of the email-first sign-up (ADR-002 "Codes and limits").
  * Everything lives in Keycloak's single-use object store keyed by email address, with a TTL, so a
  * new browser session doesn't reset a limit. No Keycloak session needed: tests pass a fake store.
+ * The cooldown and the 5 tries are claimed with putIfAbsent, so parallel requests can't beat them.
  *
- * shortcut: get-then-put is not atomic, so two parallel requests can each pass a limit once;
- * fine for spam protection, upgrade to a cache with atomic counters if exact caps matter.
+ * shortcut: the hourly and daily counters are get-then-put, so parallel requests can each pass
+ * them once; fine for spam protection (the atomic cooldown already serialises one address).
  */
 public final class SignupGuard {
 
@@ -27,14 +28,18 @@ public final class SignupGuard {
     public static final int LINK_TTL = 60 * 60;
     public static final int DEFAULT_DAILY_CAP = 300;
 
-    public enum Send { SENT, COOLDOWN, ADDRESS_CAP, DAILY_CAP }
+    /** CLOSED: the link of this attempt was used, so it can only be finished where the link was opened. */
+    public enum Send { SENT, COOLDOWN, ADDRESS_CAP, DAILY_CAP, CLOSED }
 
     /** {@code code} is set when SENT; {@code waitSeconds} when COOLDOWN or ADDRESS_CAP. */
     public record SendResult(Send outcome, String code, long waitSeconds) {}
 
-    public enum Check { OK, WRONG, TOO_MANY, EXPIRED }
+    public enum Check { OK, WRONG, TOO_MANY, EXPIRED, CLOSED }
 
     public enum Link { CONFIRMED, ALREADY_USED, EXPIRED }
+
+    /** When CONFIRMED: the attempt's address and the client sign-up started from. */
+    public record LinkResult(Link outcome, String email, String clientId, String redirectUri) {}
 
     private static final String P = "tc-signup:";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -63,17 +68,21 @@ public final class SignupGuard {
      * Checks the limits, counts one email and starts (or restarts) the attempt with a fresh code.
      * Call it for every sign-up email, also the "already registered" one, so both look the same.
      */
-    public SendResult send(String email, String attemptId) {
+    public SendResult send(String email, String attemptId, String clientId, String redirectUri) {
         long t = now.getAsLong();
-        String sentKey = P + "sent:" + realmId + ":" + normalize(email);
+        String address = normalize(email);
+        Map<String, String> current = store.get(attemptKey(address));
+        if (current != null && attemptId.equals(current.get("attempt")) && "true".equals(current.get("linkUsed"))) {
+            return new SendResult(Send.CLOSED, null, 0);
+        }
+        String sentKey = P + "sent:" + realmId + ":" + address;
         Map<String, String> sent = store.get(sentKey);
+        if (!store.putIfAbsent(P + "cool:" + realmId + ":" + address, RESEND_COOLDOWN)) {
+            long last = sent == null ? t : num(sent, "last");
+            return new SendResult(Send.COOLDOWN, null, Math.max(1, RESEND_COOLDOWN - (t - last)));
+        }
         long windowStart = sent == null ? t : num(sent, "start");
         int count = sent == null ? 0 : (int) num(sent, "count");
-        long last = sent == null ? 0 : num(sent, "last");
-
-        if (sent != null && t - last < RESEND_COOLDOWN) {
-            return new SendResult(Send.COOLDOWN, null, RESEND_COOLDOWN - (t - last));
-        }
         if (count >= EMAILS_PER_ADDRESS_PER_HOUR) {
             return new SendResult(Send.ADDRESS_CAP, null, windowStart + 3600 - t);
         }
@@ -91,12 +100,16 @@ public final class SignupGuard {
                 "last", Long.toString(t)));
 
         String code = newCode();
-        store.put(attemptKey(email), LINK_TTL, Map.of(
-                "attempt", attemptId,
-                "code", code,
-                "codeExp", Long.toString(t + CODE_TTL),
-                "tries", "0",
-                "confirmed", "false"));
+        Map<String, String> a = new HashMap<>();
+        a.put("attempt", attemptId);
+        a.put("email", address);
+        a.put("code", code);
+        a.put("codeExp", Long.toString(t + CODE_TTL));
+        a.put("linkUsed", "false");
+        if (clientId != null) a.put("clientId", clientId);
+        if (redirectUri != null) a.put("redirectUri", redirectUri);
+        store.put(attemptKey(address), LINK_TTL, a);
+        store.put(linkKey(attemptId), LINK_TTL, Map.of("email", address));
         return new SendResult(Send.SENT, code, 0);
     }
 
@@ -106,61 +119,67 @@ public final class SignupGuard {
     }
 
     public Check checkCode(String email, String attemptId, String code) {
-        String key = attemptKey(email);
-        Map<String, String> a = store.get(key);
-        long t = now.getAsLong();
-        if (a == null || !attemptId.equals(a.get("attempt")) || t > num(a, "codeExp")) {
+        Map<String, String> a = store.get(attemptKey(normalize(email)));
+        if (a == null || !attemptId.equals(a.get("attempt"))) {
             return Check.EXPIRED;
         }
-        int tries = (int) num(a, "tries");
-        if (tries >= MAX_TRIES) {
+        if ("true".equals(a.get("linkUsed"))) {
+            return Check.CLOSED;
+        }
+        if (now.getAsLong() > num(a, "codeExp")) {
+            return Check.EXPIRED;
+        }
+        // Claim one of MAX_TRIES slots for this code (codeExp tells codes apart); none free = too many.
+        int slot = 0;
+        for (int n = 1; n <= MAX_TRIES && slot == 0; n++) {
+            if (store.putIfAbsent(P + "try:" + attemptId + ":" + a.get("codeExp") + ":" + n, CODE_TTL)) {
+                slot = n;
+            }
+        }
+        if (slot == 0) {
             return Check.TOO_MANY;
         }
         String typed = code == null ? "" : code.replaceAll("\\s", "");
         if (MessageDigest.isEqual(typed.getBytes(StandardCharsets.UTF_8), a.get("code").getBytes(StandardCharsets.UTF_8))) {
-            update(key, a, "confirmed", "true");
+            store.putIfAbsent(usedKey(attemptId), LINK_TTL); // confirmed by code: the link is spent
             return Check.OK;
         }
-        update(key, a, "tries", Integer.toString(tries + 1));
-        return tries + 1 >= MAX_TRIES ? Check.TOO_MANY : Check.WRONG;
+        return slot >= MAX_TRIES ? Check.TOO_MANY : Check.WRONG;
     }
 
-    /** The confirm link: single use, and only for the attempt it was sent for. */
-    public Link confirmLink(String email, String attemptId) {
-        if (!store.putIfAbsent(usedKey(attemptId), LINK_TTL)) {
-            return Link.ALREADY_USED;
+    /**
+     * The confirm link (POST only): single use, for the attempt it was sent for. Closes the attempt
+     * in the browser that started it, so only the browser that opened the link can finish.
+     */
+    public LinkResult consumeLink(String attemptId) {
+        if (attemptId == null || !store.putIfAbsent(usedKey(attemptId), LINK_TTL)) {
+            return new LinkResult(Link.ALREADY_USED, null, null, null);
         }
-        String key = attemptKey(email);
-        Map<String, String> a = store.get(key);
+        Map<String, String> ptr = store.get(linkKey(attemptId));
+        Map<String, String> a = ptr == null ? null : store.get(attemptKey(ptr.get("email")));
         if (a == null || !attemptId.equals(a.get("attempt"))) {
-            return Link.EXPIRED;
+            return new LinkResult(Link.EXPIRED, null, null, null);
         }
-        update(key, a, "confirmed", "true");
-        return Link.CONFIRMED;
-    }
-
-    /** Whether this attempt was confirmed by code or link (the "I've clicked the link" button). */
-    public boolean isConfirmed(String email, String attemptId) {
-        Map<String, String> a = store.get(attemptKey(email));
-        return a != null && attemptId.equals(a.get("attempt")) && "true".equals(a.get("confirmed"));
+        Map<String, String> next = new HashMap<>(a);
+        next.put("linkUsed", "true");
+        long ttl = num(a, "codeExp") - CODE_TTL + LINK_TTL - now.getAsLong(); // LINK_TTL from its last email
+        store.put(attemptKey(a.get("email")), Math.max(1, ttl), next);
+        return new LinkResult(Link.CONFIRMED, a.get("email"), a.get("clientId"), a.get("redirectUri"));
     }
 
     /** Sign-up done: drop the attempt and burn its link, so a later click says "already used". */
     public void finish(String email, String attemptId) {
-        store.remove(attemptKey(email));
+        store.remove(attemptKey(normalize(email)));
+        store.remove(linkKey(attemptId));
         store.putIfAbsent(usedKey(attemptId), LINK_TTL);
     }
 
-    private void update(String key, Map<String, String> a, String field, String value) {
-        Map<String, String> next = new HashMap<>(a);
-        next.put(field, value);
-        // The attempt lives as long as the link: LINK_TTL from its last email (codeExp is 10 min after it).
-        long ttl = num(a, "codeExp") - CODE_TTL + LINK_TTL - now.getAsLong();
-        store.put(key, Math.max(1, ttl), next);
+    private String attemptKey(String address) {
+        return P + "attempt:" + realmId + ":" + address;
     }
 
-    private String attemptKey(String email) {
-        return P + "attempt:" + realmId + ":" + normalize(email);
+    private static String linkKey(String attemptId) {
+        return P + "link:" + attemptId;
     }
 
     private static String usedKey(String attemptId) {
