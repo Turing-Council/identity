@@ -171,6 +171,8 @@ The council look for the sign-in pages and emails lives in
   the logo and favicon, self-hosted Poppins (OFL, licence next to the fonts; no Google Fonts, so
   no third-party request) and a few message overrides (`messages/`: sentence case, "DTU email").
   No `.ftl` template is copied, so upgrades don't break it.
+- `account/` extends `keycloak.v3` (the React account console) and only swaps its favicon
+  (`resources/favicon.svg`). The realms select it with `account_theme`.
 - `email/` extends `base`: `html/template.ftl` is the HTML layout, `messages/messages_en.properties`
   the English subjects and text. Plain-text parts and other languages stay Keycloak's. Mails load
   the logo from `https://id.turingcouncil.com/resources/…/email/turing-council/img/` (public route).
