@@ -19,15 +19,19 @@ mvn -B verify   # compile + unit tests; jar in target/tc-signup-<version>.jar
 ### Code or link
 
 - The **code** continues in the tab that started sign-up.
-- The **link** (GET) shows a page, so mail scanners and Safe Links prefetches do nothing. Its
-  **Continue** button POSTs the token; that spends the link and starts a fresh auth session in
-  *that* browser for the client and `redirect_uri` stored with the attempt, already confirmed, and
-  shows "About you" there. The tab that started is closed for this attempt ("Finish on the device
+- The **link** (GET) shows "…an account for x@dtu.dk… Continue only if it was you", so mail
+  scanners and Safe Links prefetches do nothing. Its **Continue** button POSTs the token. The POST
+  is accepted only from that page (`Sec-Fetch-Site: same-origin`, or a matching `Origin` where the
+  browser doesn't send it), so another site can't post its own token (login CSRF). It spends the
+  link, re-checks the stored `redirect_uri` against the client, starts a fresh auth session in
+  *that* browser for that client, already confirmed, and shows "About you" there. The tab that started is closed for this attempt ("Finish on the device
   where you opened the link"); there is no "I've clicked the link" button, so whoever started a
   sign-up for someone else's address can't finish it when the owner clicks.
-- In the link's browser the sign-in ends with a redirect to the app without the app's `state`
-  (that lives in the first browser), so the app may ask the student to sign in once more; the
-  Keycloak session is already there, so that is one click.
+- That session ends on `/realms/{realm}/tc-signup/done`, not on the app: the app's `state`,
+  nonce and PKCE live in the first browser. Keycloak still sets the SSO cookie; the authorization
+  code it appends is ignored. The page says "Your account is ready" and links to the client's base
+  URL (or root URL, or the account console), where the app's own sign-in passes silently via SSO.
+  If the code and the link race, whichever claims the attempt first wins; the other gets "closed".
 
 ### Limits
 
