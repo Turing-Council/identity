@@ -32,6 +32,15 @@ resource "keycloak_realm" "this" {
   # look for the mail (it can land in spam). The link is single-use either way.
   action_token_generated_by_user_lifespan = "12h"
 
+  # ADR-002 §1: passkey autofill in the combined username/password form (Keycloak 26.4+).
+  # The provider sends its own defaults for every unset field of this block, so the two a passkey
+  # needs are set explicitly: a discoverable credential with user verification.
+  web_authn_passwordless_policy {
+    passwordless_passkeys_enabled = true
+    discoverable_credential       = "required"
+    user_verification_requirement = "required"
+  }
+
   security_defenses {
     brute_force_detection {
       permanent_lockout = false
@@ -166,9 +175,10 @@ resource "keycloak_realm_user_profile" "this" {
   dynamic "attribute" {
     for_each = ["firstName", "lastName"]
     content {
-      name               = attribute.value
-      display_name       = "$${${attribute.value}}"
-      required_for_roles = ["user"]
+      name         = attribute.value
+      display_name = "$${${attribute.value}}"
+      # ADR-002 §1: last name optional. Validators still run on a non-empty value.
+      required_for_roles = attribute.value == "firstName" ? ["user"] : []
       validator {
         name   = "length"
         config = { max = "255" }
