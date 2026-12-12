@@ -9,7 +9,13 @@ WORKDIR /theme
 COPY theme/package.json theme/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY theme/ ./
-RUN npm run build-keycloak-theme
+# keycloakify packs the jar with `mvn clean install` into its own repository under node_modules/.cache.
+# Maven Central rate-limits CI runners (HTTP 429): Wagon backs off 5 s, doubling, and gives up at the
+# cap (default 180 s, about 5 min in all); a 600 s cap waits about 10 min more. Keep the repository
+# between builds too.
+ENV MAVEN_OPTS="-Dmaven.wagon.httpconnectionManager.maxBackoffSeconds=600"
+RUN --mount=type=cache,target=/theme/node_modules/.cache/keycloakify/.m2 \
+    npm run build-keycloak-theme
 
 # The sign-up provider jar; built against the Keycloak SPI pinned in its pom (keep it equal to the tag below).
 FROM maven:3-eclipse-temurin-21@sha256:cb4a3b073836d89b4d9d5589abac7d3d4bf1fc68fb748a8aae5c5b31ae877f9c AS provider
