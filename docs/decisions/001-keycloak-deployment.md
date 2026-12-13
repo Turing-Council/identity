@@ -17,7 +17,8 @@ Cloudflare Access is human-only.
 
 - **Runtime.** One replica of `quay.io/keycloak/keycloak:26.8.2` with its own `postgres:18.7`, as
   the Dokploy compose app `keycloak` in project `identity` → `production`, built from
-  [`compose.yml`](../../compose.yml) on `main`, Autodeploy off. Isolated Deployment on; the
+  [`compose.yml`](../../compose.yml) on `main`, Autodeploy off (on since 2026-12-13, see the
+  amendment below). Isolated Deployment on; the
   stack joins no shared network, and Postgres sits on a separate `internal` network that Keycloak
   reaches by an alias defined only there. Memory limit 2 GB, default heap (70%). Health and metrics on management port 9000,
   never routed.
@@ -101,3 +102,12 @@ upstream tag and the experimental features now live in the Dockerfile, still rev
 builds and boots; Dependabot bumps the `FROM` line. `compose.yml` builds the image (Dokploy builds
 it from the clone on Deploy); CI also publishes it to `ghcr.io/turing-council/identity-keycloak`
 on every merge to `main`, with the digest to pin in the job summary.
+
+## Amendment (2026-12-13): Autodeploy on
+
+The Dokploy app `keycloak` now has Autodeploy on: every push to `main` rebuilds the image and
+restarts Keycloak, with no Deploy click. Merging a PR is therefore the deploy, and a merge means a
+minute or two without sign-in. What has to happen before a deploy (the backup before a Keycloak
+upgrade) now happens before the merge. A rollback of an upgrade, and a restore, turn Autodeploy off
+first, so that no merge starts Keycloak on a database it can't run on
+([runbook](../runbook.md#rollback)).

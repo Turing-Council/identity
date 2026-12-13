@@ -71,8 +71,8 @@ master realm are public. S4 only adds CI's service token:
    `keycloak`, type **Docker Compose** → Create.
 3. The `keycloak` app → **General** → Provider **Git**: repository
    `https://github.com/Turing-Council/identity.git` (use the **GitHub** provider instead if the
-   repo is private), branch `main`, compose path `./compose.yml` → **Autodeploy off** → **Save**.
-   Deploys are always a human click (upgrade order below).
+   repo is private), branch `main`, compose path `./compose.yml` → **Autodeploy off** for now
+   (step 10 turns it on) → **Save**.
 4. **Advanced** → **Isolated Deployment** on → Save. Note the app name Dokploy shows (`appName`).
 5. **Environment** → paste the block from S3, with `EDGE_NETWORK=<appName>` → **Save**.
 6. **Domains**: add nothing (the compose labels route).
@@ -85,6 +85,8 @@ master realm are public. S4 only adds CI's service token:
    `keycloak-db`, type **PostgreSQL**, database `keycloak`, user `keycloak`, schedule `0 3 * * *`
    (03:00 server time), keep latest **30**, enabled → Create. Press **Run manually** and check
    that a file appears in R2.
+10. **General** → **Autodeploy on** → **Save**. From now on every merge to `main` deploys, with a
+    minute or two without sign-in (upgrade order below).
 
 ### Check (from any machine)
 
@@ -146,7 +148,7 @@ Check **Off** → Deploy.
 
 Dependabot opens a PR for each new Keycloak tag (the `FROM` line in the `Dockerfile`), each new
 Postgres `18.x` minor (`compose.yml`) and Keycloakify (`theme/`); CI builds the image and boots
-it. Autodeploy is off, so merging deploys nothing. In this order:
+it. Autodeploy is on, so merging deploys: the backup comes before the merge. In this order:
 
 1. Read the Keycloak release notes and upgrading guide for every version in between, especially
    anything about `cimd`, `resource-indicators`, the hostname/proxy options or the login theme
@@ -155,8 +157,8 @@ it. Autodeploy is off, so merging deploys nothing. In this order:
 2. Dokploy → `keycloak` → **Backups** → **Run manually**, and wait for the file in R2. This is
    the rollback point: Keycloak migrates its schema on start and an older Keycloak can't run on
    it.
-3. Merge the PR.
-4. **Deploy**. Watch the logs until `keycloak` is healthy, run the checks above, then sign in to
+3. Merge the PR at a quiet time. Dokploy deploys it (a minute or two without sign-in).
+4. Watch the deployment's logs until `keycloak` is healthy, run the checks above, then sign in to
    the `turing-council-test` account console once.
 
 Postgres majors are ignored by Dependabot: they need a dump, a new volume and a restore, planned
@@ -213,9 +215,9 @@ To change it:
    in Mailpit on `http://127.0.0.1:18025`.
 2. Open a PR. CI builds the image, boots it, checks that Keycloak lists all three themes and that the
    login page renders through the theme.
-3. After the merge: Dokploy → `keycloak` → **Deploy**. The theme is in the image, so the Deploy
-   rebuilds and restarts Keycloak. Sign-in is down for the minute or two Keycloak takes to start;
-   pick a quiet time. Then open the login page and sign in.
+3. Merge at a quiet time: Dokploy deploys the merge. The theme is in the image, so the deploy
+   rebuilds and restarts Keycloak, and sign-in is down for the minute or two Keycloak takes to
+   start. Then open the login page and sign in.
 
 ## Sign-up (ADR-002)
 
@@ -235,9 +237,9 @@ stays. A merge to `main` changes both, so:
    `identity-prod`: don't approve yet). The parts that don't need the image still apply, so from
    then on the account console shows an empty "Apps using this account" field before the feature
    exists. Harmless, but do steps 2 and 3 straight away.
-2. Dokploy → `keycloak` → **Deploy** (rebuilds the image with the jar; a minute or two of
-   downtime). Check `/admin/serverinfo` (admin console → **Provider info**) lists
-   `tc-signup-email-code`.
+2. Wait for the Dokploy deployment the merge started (Dokploy → `keycloak` → **Deployments**;
+   it rebuilds the image with the jar, a minute or two of downtime). Check `/admin/serverinfo`
+   (admin console → **Provider info**) lists `tc-signup-email-code`.
 3. GitHub → Actions → `tofu-apply` → **Re-run** (or approve it). It must end green.
 4. Create an account with a DTU address you own (code and link) on `turing-council-test` and
    sign in to the test Compass, then the same on `turing-council`. One `tofu-apply` changes both
@@ -278,11 +280,11 @@ the confirm link).
 
 ## Rollback
 
-- **Compose change** (not an image): revert the PR, then **Deploy**.
-- **Keycloak upgrade:** merge a revert of the image PR, but don't Deploy yet. Then, so the old
-  version never starts on the migrated schema: stop only the `keycloak` container (the database
-  must stay up for Dokploy's restore), restore the pre-upgrade backup, then **Deploy** (Restore,
-  steps 2–4).
+- **Compose change** (not an image): merge a revert of the PR; Dokploy deploys it.
+- **Keycloak upgrade:** first Dokploy → `keycloak` → **General** → **Autodeploy off** → Save,
+  so the old version never starts on the migrated schema. Then merge a revert of the image PR,
+  stop only the `keycloak` container (the database must stay up for Dokploy's restore), restore
+  the pre-upgrade backup, then **Deploy** (Restore, steps 2–4), and turn Autodeploy back on.
 - **Realm change:** revert the PR; the merge applies the revert.
 - **Keycloak unusable:** apps fall back to their pre-Keycloak sign-in (Compass: unset
   `OIDC_ISSUER`, PATs keep working).
@@ -290,7 +292,8 @@ the confirm link).
 ## Restore
 
 Restoring over production needs the owner's OK and a Change Log row. Keycloak caches realms in
-memory, so restore with it stopped:
+memory, so restore with it stopped. Turn **Autodeploy off** first (General → Save), so a merge
+can't start Keycloak mid-restore, and back on after step 4.
 
 1. Dump the current database first: `keycloak` app → **Backups** → **Run manually**, and wait
    for the file in R2.
