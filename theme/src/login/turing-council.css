@@ -208,7 +208,8 @@ html.login-pf,
     border: 0;
 }
 
-/* "Or sign in with" sits on the divider line, with room above it after the passkey button. */
+/* "Or sign in with" sits on the divider line, with the same room above it (after the passkey
+   button) as below it (before the provider buttons). */
 #kc-social-providers {
     margin-top: 2rem;
 }
@@ -221,6 +222,11 @@ html.login-pf,
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    margin-top: 0;
+    margin-bottom: 2rem;
+}
+
+#kc-social-providers ul {
     margin-top: 0;
 }
 
