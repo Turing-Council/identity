@@ -25,12 +25,32 @@ export default function KcPage(props: { kcContext: KcContext }) {
                 kcContext={kcContext}
                 i18n={i18n}
                 classes={{}}
-                Template={passkeySkip(kcContext) ?? Template}
+                Template={passkeySkip(kcContext) ?? (hasSocial(kcContext) ? SocialFirst : Template)}
                 doUseDefaultCss={true}
                 UserProfileFormFields={UserProfileFormFields}
                 doMakeUserConfirmPassword={true}
             />
         </Suspense>
+    );
+}
+
+function hasSocial(kcContext: KcContext) {
+    return "social" in kcContext && !!kcContext.social?.providers?.length && kcContext.realm.password;
+}
+
+/**
+ * Sign in with Microsoft first, the email form below it: Microsoft sign-in needs no email code,
+ * and new council mail often lands in DTU's Junk folder. Moved in the DOM, not with CSS order,
+ * so keyboard order matches what is on screen.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as keycloakify's own PageProps
+function SocialFirst(props: TemplateProps<any, I18n>) {
+    return (
+        <Template {...props} socialProvidersNode={null}>
+            {props.socialProvidersNode}
+            <p className="tc-or">{props.i18n.msg("tcOrUseEmail")}</p>
+            {props.children}
+        </Template>
     );
 }
 

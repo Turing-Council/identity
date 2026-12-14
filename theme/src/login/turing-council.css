@@ -195,6 +195,25 @@ html.login-pf,
     border: 1px solid var(--tc-white);
     border-radius: 999px;
     text-decoration: none;
+    /* Same size as "Sign in"; the icon sits next to the name, not floated to the edge. */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 0;
+    padding: 4px 10px; /* + its 1px border = the height of "Sign in" */
+    font-size: 14px;
+}
+
+.login-pf-page .kc-social-item .kc-social-provider-logo {
+    float: none;
+    width: auto;
+    height: auto;
+    font-size: 1rem;
+}
+
+.login-pf-page .kc-social-item .kc-social-icon-text {
+    left: 0;
 }
 
 .login-pf-page .pf-c-button.kc-social-item:hover,
@@ -208,10 +227,10 @@ html.login-pf,
     border: 0;
 }
 
-/* "Or sign in with" sits on the divider line, with the same room above it (after the passkey
-   button) as below it (before the provider buttons). */
+/* Microsoft first (KcPage.tsx, SocialFirst), then "or" on a divider line above the email form.
+   The provider heading stays for screen readers only. */
 #kc-social-providers {
-    margin-top: 2rem;
+    margin-top: 0;
 }
 
 #kc-social-providers hr {
@@ -219,19 +238,28 @@ html.login-pf,
 }
 
 #kc-social-providers h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.tc-or {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    margin-top: 0;
-    margin-bottom: 2rem;
+    margin: 1.5rem 0;
+    color: var(--tc-lilac);
 }
 
 #kc-social-providers ul {
     margin-top: 0;
 }
 
-#kc-social-providers h2::before,
-#kc-social-providers h2::after {
+.tc-or::before,
+.tc-or::after {
     content: "";
     flex: 1;
     border-top: 1px solid var(--tc-lilac);
@@ -320,12 +348,16 @@ input[type="radio"] {
 .tc-hint {
     display: block;
     color: var(--tc-lilac);
-    font-size: 0.875em;
 }
 
 .tc-passkey-skip {
     margin-top: 1rem;
     text-align: center;
+}
+
+/* Bootstrap's .form-horizontal pulls form groups 20px past the text on both sides. */
+form[id^="tc-"] .form-group {
+    margin-inline: 0;
 }
 
 form[id^="tc-"] .pf-c-button + .pf-c-button {

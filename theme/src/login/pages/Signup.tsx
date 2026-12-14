@@ -95,6 +95,7 @@ export default function Signup(props: PageProps<TcKcContext, I18n>) {
                 msg("tcSignupCodeTitle"),
                 <>
                     <p>{msg("tcSignupCodeSent", kcContext.tcEmail)}</p>
+                    <p className="tc-hint">{msg("tcSignupSpamHint")}</p>
                     {/* One form: the pressed button's step says what to do. */}
                     <form id="tc-signup-code" className={kcClsx("kcFormClass")} action={url.loginAction} method="post" noValidate>
                         {field("code", msg("tcSignupCodeLabel"), {
@@ -119,7 +120,7 @@ export default function Signup(props: PageProps<TcKcContext, I18n>) {
                         </div>
                     </form>
                 </>,
-                { displayMessage: !messagesPerField.existsError("code"), info: msg("tcSignupSpamHint") }
+                { displayMessage: !messagesPerField.existsError("code") }
             );
 
         case "tc-signup-about.ftl":
