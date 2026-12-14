@@ -208,10 +208,10 @@ html.login-pf,
     border: 0;
 }
 
-/* "Or sign in with" sits on the divider line, with the same room above it (after the passkey
-   button) as below it (before the provider buttons). */
+/* Microsoft first (KcPage.tsx, SocialFirst): a plain label above the button, then "or use your
+   email" on a divider line with equal room above and below. */
 #kc-social-providers {
-    margin-top: 2rem;
+    margin-top: 0;
 }
 
 #kc-social-providers hr {
@@ -219,19 +219,27 @@ html.login-pf,
 }
 
 #kc-social-providers h2 {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    color: var(--tc-lilac);
+    font-size: 1rem;
+    text-align: center;
+}
+
+.tc-or {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    margin-top: 0;
-    margin-bottom: 2rem;
+    margin: 2rem 0;
+    color: var(--tc-lilac);
 }
 
 #kc-social-providers ul {
     margin-top: 0;
 }
 
-#kc-social-providers h2::before,
-#kc-social-providers h2::after {
+.tc-or::before,
+.tc-or::after {
     content: "";
     flex: 1;
     border-top: 1px solid var(--tc-lilac);

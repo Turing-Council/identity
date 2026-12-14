@@ -87,7 +87,17 @@ export default function Signup(props: PageProps<TcKcContext, I18n>) {
                         </button>
                     </div>
                 </form>,
-                { displayMessage: !messagesPerField.existsError("email"), info: <a href={url.loginUrl}>{msg("tcSignupHaveAccount")}</a> }
+                {
+                    displayMessage: !messagesPerField.existsError("email"),
+                    info: (
+                        <>
+                            <p>
+                                <a href={url.loginUrl}>{msg("tcSignupUseMicrosoft")}</a>
+                            </p>
+                            <a href={url.loginUrl}>{msg("tcSignupHaveAccount")}</a>
+                        </>
+                    )
+                }
             );
 
         case "tc-signup-code.ftl":
@@ -95,6 +105,8 @@ export default function Signup(props: PageProps<TcKcContext, I18n>) {
                 msg("tcSignupCodeTitle"),
                 <>
                     <p>{msg("tcSignupCodeSent", kcContext.tcEmail)}</p>
+                    {/* Up front, not in the footer: council mail often lands in Outlook's Junk folder. */}
+                    <p className="tc-hint">{msg("tcSignupSpamHint")}</p>
                     {/* One form: the pressed button's step says what to do. */}
                     <form id="tc-signup-code" className={kcClsx("kcFormClass")} action={url.loginAction} method="post" noValidate>
                         {field("code", msg("tcSignupCodeLabel"), {
@@ -119,7 +131,7 @@ export default function Signup(props: PageProps<TcKcContext, I18n>) {
                         </div>
                     </form>
                 </>,
-                { displayMessage: !messagesPerField.existsError("code"), info: msg("tcSignupSpamHint") }
+                { displayMessage: !messagesPerField.existsError("code") }
             );
 
         case "tc-signup-about.ftl":
