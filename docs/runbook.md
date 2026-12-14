@@ -9,9 +9,9 @@ Infra Change Log (Planned → Done).
 
 Gather these first (keep them in the vault):
 
-- **Brevo** (account and sender domain from S2): Brevo → **SMTP & API** → **SMTP** tab → the
-  **SMTP login** (`BREVO_SMTP_USER`) and **Generate a new SMTP key** (`BREVO_SMTP_KEY`). The sender
-  address (`SMTP_FROM`) is a verified sender on the council domain, for example
+- **SMTP provider** (account and sender domain from S2): its SMTP host (`SMTP_HOST`), port
+  (`SMTP_PORT`, default 587 STARTTLS), login (`SMTP_USER`) and password or key (`SMTP_PASSWORD`).
+  The sender address (`SMTP_FROM`) is a verified sender on the council domain, for example
   `no-reply@turingcouncil.com`.
 - **R2 bucket for the OpenTofu state** (once): Cloudflare → **R2 Object Storage** → **Create
   bucket** → name `identity-tofu-state`, location **Jurisdiction: EU**, no public access → Create.
@@ -35,9 +35,9 @@ the GitHub environment `identity-prod` so that only the `main` branch can use it
 only deployment branch rule is `main` (and stops before writing anything if not), and stores
 there:
 
-- secrets `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `BREVO_SMTP_KEY`,
+- secrets `KEYCLOAK_CLIENT_ID`, `COMPASS_WEB_CLIENT_SECRET`, `SMTP_PASSWORD`,
   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `TOFU_STATE_PASSPHRASE`;
-- variables `BREVO_SMTP_USER`, `SMTP_FROM`, `COMPASS_WEB_CLIENT_SECRET_VERSION` (`1`; bump it when you rotate `COMPASS_WEB_CLIENT_SECRET`);
+- variables `SMTP_HOST`, `SMTP_USER`, `SMTP_FROM`, `COMPASS_WEB_CLIENT_SECRET_VERSION` (`1`; bump it when you rotate `COMPASS_WEB_CLIENT_SECRET`);
 - last, the secret `KEYCLOAK_CLIENT_SECRET`.
 
 Once that last one exists it refuses to run again (the bootstrap client is read only on
@@ -256,7 +256,7 @@ owner hasn't set a password) is deleted as soon as its owner's first Microsoft s
 "About you", even if they abandon the form there. To keep such an account, give it a password or
 disable it first; disabled accounts are never linked or deleted.
 
-Sign-up emails go through Brevo like every other realm mail. Limits are in the provider README;
+Sign-up emails go through the SMTP provider like every other realm mail. Keep the cap below the provider's daily limit;
 the daily cap is the realm module's `signup_daily_cap` (300). Alert on the log line
 `TC-SIGNUP-DAILY-CAP`.
 
@@ -342,13 +342,15 @@ Log every rotation in the Change Log and update the vault.
   Environment and **Deploy**.
 - **`COMPASS_WEB_CLIENT_SECRET`**: `gh secret set` the new value in `identity-prod`, re-run the
   apply (merge or re-run the workflow), and update the dtu-compass env at the same time.
-- **`BREVO_SMTP_KEY`**: OpenTofu sends the SMTP password write-only (`password_wo`), and only
-  when `smtp_password_version` changes, so a new secret alone changes nothing. Generate a new key
-  in Brevo; `gh secret set BREVO_SMTP_KEY --repo Turing-Council/identity --env identity-prod`
-  (it prompts); bump `smtp_password_version` in a PR and merge it (the merge applies); send a test
-  mail from the realm (Realm settings → Email → Test connection) or trigger a password reset; only
-  then revoke the old key in Brevo. `BREVO_SMTP_USER` and `SMTP_FROM` are environment variables:
-  change them in Settings → Environments → `identity-prod` and re-run the apply.
+- **`SMTP_PASSWORD`** (rotating it, or switching SMTP provider): OpenTofu sends the SMTP password
+  write-only (`password_wo`), and only when `SMTP_PASSWORD_VERSION` changes, so a new secret alone
+  changes nothing. `gh secret set SMTP_PASSWORD --repo Turing-Council/identity --env identity-prod`
+  (it prompts); to switch provider also set the variables `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`
+  (and `SMTP_FROM` if the sender changes); bump the variable `SMTP_PASSWORD_VERSION` (unset means
+  `1`); re-run the apply workflow. Send a test mail from the realm (Realm settings → Email → Test
+  connection) or trigger a password reset; only then revoke the old key at the old provider. Until
+  `SMTP_USER` and `SMTP_PASSWORD` are set the workflow falls back to the legacy `BREVO_SMTP_USER`
+  and `BREVO_SMTP_KEY`; delete those once the new values work.
 - **Access service token** `github-actions-identity`: before it expires, create a new one, add it
   to `id-admin`'s Service Auth policy, update `CF_ACCESS_CLIENT_ID/SECRET`, then delete the old
   token.

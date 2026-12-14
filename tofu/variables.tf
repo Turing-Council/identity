@@ -24,19 +24,19 @@ variable "cf_access_client_secret" {
 }
 
 variable "smtp_user" {
-  description = "Brevo SMTP login; empty = no mail (CI)."
+  description = "SMTP login (variable SMTP_USER); empty = no mail (CI)."
   type        = string
   default     = ""
 }
 
 variable "smtp_host" {
-  description = "SMTP server. Brevo in production; CI points it at Mailpit (compose.ci.yml)."
+  description = "SMTP server (variable SMTP_HOST); CI points it at Mailpit (compose.ci.yml)."
   type        = string
   default     = "smtp-relay.brevo.com"
 }
 
 variable "smtp_port" {
-  description = "SMTP port (587 STARTTLS for Brevo)."
+  description = "SMTP port (variable SMTP_PORT; 587 = STARTTLS)."
   type        = number
   default     = 587
 }
@@ -48,13 +48,13 @@ variable "smtp_starttls" {
 }
 
 variable "smtp_from" {
-  description = "Sender address (a Brevo-verified council address)."
+  description = "Sender address (variable SMTP_FROM), verified with the SMTP provider."
   type        = string
   default     = ""
 }
 
 variable "smtp_password" {
-  description = "Brevo SMTP key (secret BREVO_SMTP_KEY). Write-only: never in state or plans."
+  description = "SMTP password (secret SMTP_PASSWORD). Write-only: never in state or plans."
   type        = string
   default     = null
   sensitive   = true
@@ -62,7 +62,7 @@ variable "smtp_password" {
 }
 
 variable "smtp_password_version" {
-  description = "Bump to push a new SMTP key; Keycloak only receives the key when this changes."
+  description = "Bump (variable SMTP_PASSWORD_VERSION) to push a new SMTP password; Keycloak only receives it when this changes."
   type        = string
   default     = "1"
 }
