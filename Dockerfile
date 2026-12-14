@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/theme/node_modules/.cache/keycloakify/.m2 \
     npm run build-keycloak-theme
 
 # The sign-up provider jar; built against the Keycloak SPI pinned in its pom (keep it equal to the tag below).
-FROM maven:3-eclipse-temurin-21@sha256:cb4a3b073836d89b4d9d5589abac7d3d4bf1fc68fb748a8aae5c5b31ae877f9c AS provider
+FROM maven:3-eclipse-temurin-27@sha256:6cf6dbf7adbc1b36134edad7a1f0f0b3c1b2426f0ad9d1816e8aced6cee814c8 AS provider
 WORKDIR /provider
 COPY providers/tc-signup/pom.xml ./
 COPY providers/tc-signup/src ./src
