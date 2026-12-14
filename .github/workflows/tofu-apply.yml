@@ -54,9 +54,13 @@ jobs:
           TF_VAR_cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           TF_VAR_cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
-          TF_VAR_smtp_user: ${{ vars.BREVO_SMTP_USER }}
+          # Provider-neutral SMTP; the BREVO_* fallbacks keep the current setup until the new values are set.
+          TF_VAR_smtp_host: ${{ vars.SMTP_HOST || 'smtp-relay.brevo.com' }}
+          TF_VAR_smtp_port: ${{ vars.SMTP_PORT || '587' }}
+          TF_VAR_smtp_user: ${{ vars.SMTP_USER || vars.BREVO_SMTP_USER }}
           TF_VAR_smtp_from: ${{ vars.SMTP_FROM }}
-          TF_VAR_smtp_password: ${{ secrets.BREVO_SMTP_KEY }}
+          TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD || secrets.BREVO_SMTP_KEY }}
+          TF_VAR_smtp_password_version: ${{ vars.SMTP_PASSWORD_VERSION || '1' }}
           TF_VAR_compass_web_client_secret: ${{ secrets.COMPASS_WEB_CLIENT_SECRET }}
           TF_VAR_compass_web_client_secret_version: ${{ vars.COMPASS_WEB_CLIENT_SECRET_VERSION }}
           TF_VAR_microsoft_tenant_id: ${{ vars.MICROSOFT_TENANT_ID }}

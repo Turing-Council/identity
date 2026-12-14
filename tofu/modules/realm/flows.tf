@@ -126,7 +126,7 @@ resource "keycloak_authentication_execution_config" "signup" {
   realm_id     = keycloak_realm.this.id
   execution_id = keycloak_authentication_execution.signup.id
   alias        = "tc-signup"
-  # Sign-up emails per realm per UTC day (Brevo quota and sender reputation, ADR-002 §2).
+  # Sign-up emails per realm per UTC day (SMTP provider quota and sender reputation, ADR-002 §2).
   config = { dailyCap = tostring(var.signup_daily_cap) }
 }
 

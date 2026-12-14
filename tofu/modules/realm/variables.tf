@@ -14,7 +14,7 @@ variable "email_pattern" {
 }
 
 variable "smtp" {
-  description = "Brevo SMTP sender; null leaves the realm without mail (CI)."
+  description = "SMTP sender; null leaves the realm without mail (CI)."
   type = object({
     host             = string
     port             = number

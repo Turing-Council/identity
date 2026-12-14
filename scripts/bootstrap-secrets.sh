@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Human step S3 (docs/runbook.md): run once, on your own machine, before the first Dokploy deploy.
-# Generates the Keycloak secrets and the OpenTofu state passphrase, asks for the Brevo and R2
+# Generates the Keycloak secrets and the OpenTofu state passphrase, asks for the SMTP and R2
 # values, prints the generated ones once for the vault and Dokploy, then stores what CI needs in
 # the `identity-prod` environment of Turing-Council/identity.
 # The script writes no file: values go only to your terminal and, through a pipe, to gh.
@@ -25,9 +25,10 @@ ask() { # ask <var> <prompt> [hidden]: reads one non-empty value
   if [[ ${3:-} == hidden ]]; then read -rsp "$2 (input hidden): " "$1"; echo; else read -rp "$2: " "$1"; fi
   [[ -n ${!1} ]] || { echo "$2 is empty." >&2; exit 1; }
 }
-brevo_key='' brevo_user='' smtp_from='' r2_key_id='' r2_secret='' r2_bucket='' r2_endpoint='' # set by ask()
-ask brevo_key "Brevo SMTP key" hidden
-ask brevo_user "Brevo SMTP login"
+smtp_password='' smtp_host='' smtp_user='' smtp_from='' r2_key_id='' r2_secret='' r2_bucket='' r2_endpoint='' # set by ask()
+ask smtp_password "SMTP password or key" hidden
+ask smtp_host "SMTP host (port 587, STARTTLS)"
+ask smtp_user "SMTP login"
 ask smtp_from "Sender address for Keycloak mail (SMTP_FROM)"
 ask r2_key_id "R2 access key ID for the OpenTofu state" hidden
 ask r2_secret "R2 secret access key" hidden
@@ -67,17 +68,18 @@ fi
 set_secret() { printf '%s' "$2" | gh secret set "$1" --repo "$repo" --env "$env"; }
 set_secret KEYCLOAK_CLIENT_ID "$client_id"
 set_secret COMPASS_WEB_CLIENT_SECRET "$compass_secret"
-set_secret BREVO_SMTP_KEY "$brevo_key"
+set_secret SMTP_PASSWORD "$smtp_password"
 set_secret R2_ACCESS_KEY_ID "$r2_key_id"
 set_secret R2_SECRET_ACCESS_KEY "$r2_secret"
 set_secret R2_BUCKET "$r2_bucket"
 set_secret R2_ENDPOINT "$r2_endpoint"
 set_secret TOFU_STATE_PASSPHRASE "$state_passphrase"
-gh variable set BREVO_SMTP_USER --body "$brevo_user" --repo "$repo" --env "$env"
+gh variable set SMTP_HOST --body "$smtp_host" --repo "$repo" --env "$env"
+gh variable set SMTP_USER --body "$smtp_user" --repo "$repo" --env "$env"
 gh variable set SMTP_FROM --body "$smtp_from" --repo "$repo" --env "$env"
 gh variable set COMPASS_WEB_CLIENT_SECRET_VERSION --body 1 --repo "$repo" --env "$env" # bump to push a rotated secret (tofu client_secret_wo)
 set_secret KEYCLOAK_CLIENT_SECRET "$client_secret" # last: it arms the guard above
 # KC_DB_PASSWORD stays out of GitHub: only Dokploy needs it.
 
-printf '\nStored in %s (%s). Secrets: KEYCLOAK_CLIENT_ID, KEYCLOAK_CLIENT_SECRET, COMPASS_WEB_CLIENT_SECRET, BREVO_SMTP_KEY, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_ENDPOINT, TOFU_STATE_PASSPHRASE. Variables: BREVO_SMTP_USER, SMTP_FROM, COMPASS_WEB_CLIENT_SECRET_VERSION.\n' "$repo" "$env"
+printf '\nStored in %s (%s). Secrets: KEYCLOAK_CLIENT_ID, KEYCLOAK_CLIENT_SECRET, COMPASS_WEB_CLIENT_SECRET, SMTP_PASSWORD, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_ENDPOINT, TOFU_STATE_PASSPHRASE. Variables: SMTP_HOST, SMTP_USER, SMTP_FROM, COMPASS_WEB_CLIENT_SECRET_VERSION.\n' "$repo" "$env"
 printf '%s\n' "If it failed before this line, run it again and replace the vault entries with the new values."

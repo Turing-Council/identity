@@ -35,11 +35,11 @@ Every merge to `main` applies to production.
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token with read/write on the state bucket |
 | `R2_BUCKET`, `R2_ENDPOINT` | Bucket name and `https://<account-id>.r2.cloudflarestorage.com` |
 | `TOFU_STATE_PASSPHRASE` | State/plan encryption passphrase (≥ 16 chars). Losing it loses the state. |
-| `BREVO_SMTP_KEY` | Brevo SMTP key; write-only (`password_wo`), never in state. Bump `smtp_password_version` to push a new key. |
+| `SMTP_PASSWORD` | SMTP password or key; write-only (`password_wo`), never in state. Bump the variable `SMTP_PASSWORD_VERSION` to push a new one. Falls back to the legacy `BREVO_SMTP_KEY`. |
 | `COMPASS_WEB_CLIENT_SECRET` | `dtu-compass-web` secret in `turing-council`, write-only, with variable `COMPASS_WEB_CLIENT_SECRET_VERSION`. If unset, Keycloak generates one (see below). |
 | `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TEST_CLIENT_SECRET` | Entra app secrets for the Microsoft broker (prod / test realm); kept in the encrypted state |
 
-Variables (not secrets) on the same environment: `BREVO_SMTP_USER` (Brevo SMTP login) and `SMTP_FROM` (verified sender). Without `BREVO_SMTP_USER` the realms get no SMTP config.
+Variables (not secrets) on the same environment: `SMTP_HOST` (default `smtp-relay.brevo.com`), `SMTP_PORT` (default 587, STARTTLS), `SMTP_USER` (falls back to the legacy `BREVO_SMTP_USER`), `SMTP_FROM` (verified sender) and `SMTP_PASSWORD_VERSION` (default `1`). Without an SMTP user the realms get no SMTP config.
 
 State and plans are encrypted (`pbkdf2` + `aes_gcm`, enforced) because they hold client secrets.
 
