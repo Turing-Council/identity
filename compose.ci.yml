@@ -10,7 +10,7 @@ services:
   # Catches every email the CI realms send (sign-up codes and links, ADR-002 §6). SMTP on
   # mailpit:1025 inside the compose network, the API and web UI on 127.0.0.1:18025.
   mailpit:
-    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "true" # the realm's SMTP login is a throwaway one
       MP_SMTP_AUTH_ALLOW_INSECURE: "true" # no TLS in CI
