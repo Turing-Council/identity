@@ -27,7 +27,7 @@ COPY providers/tc-signup/src ./src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q package -DskipTests -Daether.transport.http.retryHandler.count=8
 
-FROM quay.io/keycloak/keycloak:26.8.2
+FROM quay.io/keycloak/keycloak:26.8.3
 COPY --from=theme /theme/dist_keycloak/turing-council-theme.jar /opt/keycloak/providers/
 COPY --from=provider /provider/target/tc-signup-*.jar /opt/keycloak/providers/
 COPY themes/turing-council /opt/keycloak/themes/turing-council
